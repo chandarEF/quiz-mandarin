@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Guru - Quiz Mandarin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* Tidak ada CSS khusus yang diperlukan karena semua sudah di file eksternal */
+        /* Alert styling sudah ada di file eksternal dengan class .alert-enter */
+    </style>
+</head>
+<body class="bg-gradient-to-r from-blue-500 to-indigo-600 min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white rounded-lg shadow-xl p-8 w-96 max-w-full">
+        <!-- Header -->
+        <div class="text-center mb-6">
+            <div class="text-5xl mb-3">👨‍🏫</div>
+            <h1 class="text-3xl font-bold text-gray-800">Login Guru</h1>
+            <p class="text-gray-600 text-sm mt-1">Masukkan username dan password Anda</p>
+        </div>
+        
+        <!-- Alert Message -->
+        <div id="alertMessage" class="mb-4 hidden">
+            <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg text-sm alert-enter" id="alertText">
+                <!-- Pesan akan diisi JavaScript -->
+            </div>
+        </div>
+        
+        <!-- Form Login - TANPA DEFAULT VALUE -->
+        <form id="loginForm" autocomplete="off">
+            <div class="mb-4">
+                <label class="block text-gray-700 mb-2 text-sm font-medium">Username</label>
+                <input type="text" 
+                       id="username"
+                       name="username" 
+                       placeholder="Masukkan username"
+                       autocomplete="off"
+                       class="w-full p-3 border rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition">
+            </div>
+            
+            <div class="mb-6">
+                <label class="block text-gray-700 mb-2 text-sm font-medium">Password</label>
+                <input type="password" 
+                       id="password"
+                       name="password" 
+                       placeholder="Masukkan password"
+                       autocomplete="off"
+                       class="w-full p-3 border rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition">
+            </div>
+            
+            <button type="submit" 
+                    id="loginButton"
+                    class="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition font-medium">
+                Login
+            </button>
+        </form>
+        
+        <!-- Link Kembali -->
+        <div class="mt-6 text-center">
+            <a href="/" class="text-sm text-gray-600 hover:text-blue-600 hover:underline inline-flex items-center gap-1 transition">
+                ← Kembali ke Login Siswa
+            </a>
+        </div>
+
+        <!-- Info Demo (Hanya untuk testing, bisa dihapus) -->
+        <div class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-xs text-yellow-700">
+            <p class="font-medium mb-1">📝 Info Demo:</p>
+            <p>Username: admin</p>
+            <p>Password: admin123</p>
+            <p class="mt-1 text-yellow-600">*Tidak akan tersimpan di browser</p>
+        </div>
+    </div>
+
+    <script>
+        // Fungsi untuk menampilkan alert
+        function showAlert(message, isSuccess = false) {
+            const alertDiv = document.getElementById('alertMessage');
+            const alertText = document.getElementById('alertText');
+            
+            alertText.textContent = message;
+            
+            if (isSuccess) {
+                alertDiv.querySelector('div').className = 'bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg text-sm alert-enter';
+            } else {
+                alertDiv.querySelector('div').className = 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg text-sm alert-enter';
+            }
+            
+            alertDiv.classList.remove('hidden');
+            
+            // Auto hide setelah 3 detik
+            setTimeout(() => {
+                alertDiv.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Fungsi untuk mengubah state tombol loading
+        function setLoading(isLoading) {
+            const button = document.getElementById('loginButton');
+            if (isLoading) {
+                button.innerHTML = '<span class="inline-flex items-center gap-2"><span class="animate-spin">⏳</span> Loading...</span>';
+                button.disabled = true;
+                button.classList.add('opacity-75', 'cursor-not-allowed');
+            } else {
+                button.innerHTML = 'Login';
+                button.disabled = false;
+                button.classList.remove('opacity-75', 'cursor-not-allowed');
+            }
+        }
+
+        // Handle form submission
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            
+            // Validasi input
+            if (!username || !password) {
+                showAlert('⚠️ Username dan password harus diisi!');
+                return;
+            }
+            
+            setLoading(true);
+            
+            try {
+                // PANGGIL API LOGIN GURU YANG SESUAI
+                const response = await fetch('/api/teacher/login', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.success) {
+                    showAlert('✅ Login berhasil! Mengalihkan...', true);
+                    
+                    // Reset form
+                    document.getElementById('username').value = '';
+                    document.getElementById('password').value = '';
+                    
+                    // Redirect ke dashboard
+                    setTimeout(() => {
+                        window.location.href = data.redirect || '/teacher/dashboard';
+                    }, 1000);
+                } else {
+                    showAlert(data.message || '❌ Username atau password salah!');
+                    
+                    // Reset form
+                    document.getElementById('username').value = '';
+                    document.getElementById('password').value = '';
+                    document.getElementById('username').focus();
+                }
+                
+            } catch (error) {
+                console.error('Login error:', error);
+                showAlert('❌ Terjadi kesalahan server. Silakan coba lagi.');
+                
+                // Reset form
+                document.getElementById('username').value = '';
+                document.getElementById('password').value = '';
+                document.getElementById('username').focus();
+                
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // Bersihkan form saat halaman dimuat
+        window.addEventListener('load', function() {
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('username').focus();
+        });
+
+        // Bersihkan form saat user kembali ke halaman ini (pakai bfcache)
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted) {
+                document.getElementById('username').value = '';
+                document.getElementById('password').value = '';
+            }
+        });
+
+        // Validasi input realtime (opsional)
+        document.getElementById('username').addEventListener('input', function() {
+            document.getElementById('alertMessage').classList.add('hidden');
+        });
+
+        document.getElementById('password').addEventListener('input', function() {
+            document.getElementById('alertMessage').classList.add('hidden');
+        });
+    </script>
+</body>
+</html>

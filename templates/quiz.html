@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Mandarin - Ujian</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* Timer merah dengan animasi pulse - khusus untuk quiz */
+        .timer-red {
+            color: #ef4444;
+            font-weight: bold;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        /* Question navigation - khusus untuk quiz */
+        .question-nav {
+            @apply w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all;
+        }
+        .question-nav.current {
+            @apply ring-4 ring-red-600 bg-red-600 text-white scale-110;
+        }
+        .question-nav.answered {
+            @apply bg-green-500 text-white;
+        }
+        .question-nav.marked {
+            @apply bg-yellow-500 text-white;
+        }
+        
+        /* Drag and drop styles - khusus untuk quiz */
+        .drag-item {
+            @apply p-3 bg-blue-100 border-2 border-blue-300 rounded-lg cursor-move hover:bg-blue-200 transition;
+            user-select: none;
+        }
+        .drag-item.dragging {
+            @apply opacity-50;
+        }
+        
+        .drop-zone {
+            @apply p-3 bg-gray-100 border-2 border-dashed border-gray-400 rounded-lg min-h-[60px] transition;
+        }
+        .drop-zone.active {
+            @apply border-green-500 bg-green-50;
+        }
+        .drop-zone.filled {
+            @apply border-green-600 bg-green-100;
+        }
+        
+        /* Reorder item - khusus untuk quiz */
+        .reorder-item {
+            @apply p-3 bg-purple-100 border-2 border-purple-300 rounded-lg cursor-move hover:bg-purple-200 mb-2;
+        }
+        
+        /* Option selected - khusus untuk quiz */
+        .option-selected {
+            @apply bg-green-100 border-green-500;
+        }
+        
+        /* Cheat warning - khusus untuk quiz */
+        #cheatWarning {
+            transition: opacity 0.3s ease;
+        }
+        
+        /* Paket card - khusus untuk quiz */
+        .paket-card {
+            transition: all 0.3s ease;
+        }
+        .paket-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+
+        /* Animasi loading spinner (overwrite dari style.css) */
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <!-- Header dengan Timer dan Logout -->
+    <header class="bg-white shadow-md fixed top-0 w-full z-10">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex justify-between items-center">
+                <div>
+                    <span class="font-bold text-lg" id="studentName">Siswa</span>
+                    <span class="ml-2 text-gray-600" id="studentClass">Kelas</span>
+                </div>
+                <div class="flex items-center space-x-8">
+                    <div class="text-xl">
+                        <span class="text-gray-500 mr-2">⏱️</span>
+                        <span class="font-bold" id="timer">60:00</span>
+                    </div>
+                    <div class="text-xl">
+                        <span class="text-gray-500 mr-2">📊</span>
+                        Skor: <span class="font-bold text-green-600" id="score">0</span>/<span id="maxScore">0</span>
+                    </div>
+                    <!-- TOMBOL LOGOUT DI HEADER -->
+                    <button onclick="logout()" class="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition text-sm font-medium">
+                        🚪 Logout
+                    </button>
+                </div>
+            </div>
+            <div class="mt-2">
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div class="bg-red-600 h-2.5 rounded-full transition-all duration-300" id="progressBar" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Anti Cheating Warning -->
+    <div id="cheatWarning" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-red-600 text-white px-6 py-2 rounded-full shadow-lg z-50 hidden">
+        ⚠️ Jangan pindah tab! Pelanggaran: <span id="violationCount">0</span>/3
+    </div>
+
+    <!-- Main Content -->
+    <div class="container mx-auto px-4 pt-24 pb-8">
+        <!-- Area Pemilihan Paket -->
+        <div id="paketSelection" class="mb-8">
+            <div class="bg-white rounded-lg shadow-lg p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold">Pilih Paket Quiz</h2>
+                    <!-- TOMBOL LOGOUT DI AREA PEMILIHAN PAKET -->
+                    <button onclick="logout()" class="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 text-sm font-medium">
+                        🚪 Logout
+                    </button>
+                </div>
+                <p class="text-gray-600 text-center mb-8">Silakan pilih paket quiz yang tersedia untuk kelas Anda</p>
+                
+                <!-- Loading Paket -->
+                <div id="paketLoading" class="text-center py-8">
+                    <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-red-600 border-t-transparent"></div>
+                    <p class="mt-2 text-gray-600">Memuat paket quiz...</p>
+                </div>
+                
+                <!-- Daftar Paket -->
+                <div id="paketList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 hidden"></div>
+                
+                <!-- Pesan Tidak Ada Paket -->
+                <div id="noPaket" class="text-center py-12 hidden">
+                    <span class="text-6xl mb-4 block">📭</span>
+                    <h3 class="text-xl font-bold text-gray-700 mb-2">Tidak Ada Paket Quiz</h3>
+                    <p class="text-gray-500">Belum ada paket quiz yang tersedia untuk kelas Anda.</p>
+                    <p class="text-gray-500 mt-2">Silakan hubungi guru Anda.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Area Soal (Awalnya Disembunyikan) -->
+        <div id="questionArea" class="hidden">
+            <div class="flex flex-col lg:flex-row gap-6">
+                <!-- Sidebar Navigasi -->
+                <div class="lg:w-1/4">
+                    <div class="bg-white rounded-lg shadow p-4 sticky top-24">
+                        <h3 class="font-bold mb-3">📋 Navigasi Soal</h3>
+                        
+                        <!-- Grid Nomor Soal -->
+                        <div class="grid grid-cols-5 gap-2 mb-4" id="questionNav"></div>
+                        
+                        <!-- Legend -->
+                        <div class="text-sm space-y-1">
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-gray-200 rounded-full mr-2"></div>
+                                <span>Belum Dijawab</span>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-green-500 rounded-full mr-2"></div>
+                                <span>Sudah Dijawab</span>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-yellow-500 rounded-full mr-2"></div>
+                                <span>Ditandai</span>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-red-600 rounded-full mr-2"></div>
+                                <span>Sedang Dikerjakan</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Info -->
+                        <div class="mt-4 p-3 bg-blue-50 rounded-lg">
+                            <p class="text-sm text-blue-800">
+                                <span class="font-bold">Total Soal:</span> <span id="totalSoal">0</span>
+                            </p>
+                            <p class="text-sm text-blue-800">
+                                <span class="font-bold">Terjawab:</span> <span id="terjawab">0</span>/<span id="totalSoal2">0</span>
+                            </p>
+                        </div>
+                        
+                        <!-- Tombol Kembali ke Pilihan Paket -->
+                        <button onclick="kembaliKePaket()" class="mt-4 w-full bg-gray-500 text-white px-3 py-2 rounded-lg hover:bg-gray-600 text-sm">
+                            ← Kembali ke Daftar Paket
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Area Soal -->
+                <div class="lg:w-3/4">
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <!-- Loading -->
+                        <div id="loading" class="text-center py-12">
+                            <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-red-600 border-t-transparent"></div>
+                            <p class="mt-2 text-gray-600">Memuat soal...</p>
+                        </div>
+                        
+                        <!-- Konten Soal -->
+                        <div id="questionContent" class="hidden">
+                            <!-- Header Soal -->
+                            <div class="flex justify-between items-start mb-4">
+                                <div>
+                                    <span class="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm" id="questionSection"></span>
+                                    <span class="ml-2 bg-gray-100 text-gray-800 px-3 py-1 rounded-full text-sm" id="questionType"></span>
+                                    <span class="ml-2 bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm" id="questionPoints"></span>
+                                </div>
+                                <button onclick="toggleMark()" class="text-yellow-500 hover:text-yellow-600 text-xl" id="markBtn">☆</button>
+                            </div>
+                            
+                            <h3 class="text-lg font-medium mb-2" id="questionNumber"></h3>
+                            
+                            <!-- Gambar Soal -->
+                            <div id="questionImage" class="mb-4 hidden">
+                                <img src="" alt="Gambar Soal" class="max-h-64 mx-auto border rounded-lg">
+                            </div>
+                            
+                            <!-- Audio Player -->
+                            <div id="audioPlayer" class="mb-4 hidden">
+                                <audio controls class="w-full">
+                                    <source src="" type="audio/mpeg">
+                                </audio>
+                            </div>
+                            
+                            <!-- Teks Soal -->
+                            <div class="mb-6 p-4 bg-gray-50 rounded-lg text-lg" id="questionText"></div>
+                            
+                            <!-- Container Jawaban (akan diisi sesuai tipe soal) -->
+                            <div id="answerContainer" class="space-y-4"></div>
+                            
+                            <!-- Tombol Navigasi -->
+                            <div class="flex justify-between mt-6">
+                                <button onclick="prevQuestion()" id="prevBtn" class="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition disabled:opacity-50">
+                                    ← Sebelumnya
+                                </button>
+                                <button onclick="nextQuestion()" id="nextBtn" class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600 transition">
+                                    Selanjutnya →
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tombol Submit -->
+            <div class="container mx-auto px-4 pb-8 text-center mt-6">
+                <button onclick="submitQuiz()" class="bg-green-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-green-700 transition shadow-lg">
+                    ✅ Selesai & Submit Jawaban
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============= VARIABEL GLOBAL =============
+        let questions = [];
+        let currentIndex = 0;
+        let answers = {};
+        let markedQuestions = new Set();
+        let timer = 3600; // 60 menit
+        let violations = 0;
+        let timerInterval;
+        let sortableInstances = [];
+        let currentPaketId = null;
+        let currentPaketWaktu = 60;
+
+        // ============= INISIALISASI =============
+        document.addEventListener('DOMContentLoaded', function() {
+            loadStudentInfo();
+            loadPaketUntukSiswa();
+            setupAntiCheating();
+        });
+
+        function loadStudentInfo() {
+            // Ambil dari session storage
+            const student = JSON.parse(sessionStorage.getItem('currentStudent') || '{}');
+            document.getElementById('studentName').textContent = student.name || 'Siswa';
+            document.getElementById('studentClass').textContent = student.class || 'Kelas';
+        }
+
+        // ============= FUNGSI LOGOUT =============
+        function logout() {
+            if (confirm('Yakin ingin keluar? Progress quiz Anda akan hilang jika belum disubmit.')) {
+                // Hentikan timer
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                }
+                
+                // Hapus data session
+                sessionStorage.removeItem('currentStudent');
+                sessionStorage.removeItem('currentAttemptId');
+                sessionStorage.removeItem('selectedPaket');
+                
+                // Redirect ke halaman login
+                window.location.href = '/';
+            }
+        }
+
+        // ============= LOAD PAKET UNTUK SISWA =============
+        async function loadPaketUntukSiswa() {
+            const student = JSON.parse(sessionStorage.getItem('currentStudent') || '{}');
+            const kelasSiswa = student.class;
+            
+            if (!kelasSiswa) {
+                document.getElementById('paketLoading').classList.add('hidden');
+                document.getElementById('noPaket').classList.remove('hidden');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/quiz-untuk-siswa', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({kelas: kelasSiswa})
+                });
+                
+                const pakets = await response.json();
+                
+                document.getElementById('paketLoading').classList.add('hidden');
+                
+                if (pakets.length === 0) {
+                    document.getElementById('noPaket').classList.remove('hidden');
+                    return;
+                }
+                
+                // Tampilkan daftar paket
+                tampilkanPaketList(pakets);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('paketLoading').innerHTML = `
+                    <p class="text-red-600">❌ Gagal memuat paket. Cek koneksi.</p>
+                `;
+            }
+        }
+
+        function tampilkanPaketList(pakets) {
+            const paketList = document.getElementById('paketList');
+            paketList.classList.remove('hidden');
+            
+            let html = '';
+            pakets.forEach(p => {
+                html += `
+                    <div class="paket-card bg-white border rounded-lg p-6 cursor-pointer hover:shadow-lg transition"
+                         onclick="pilihPaket(${p.id}, ${p.waktu})">
+                        <div class="text-center mb-4">
+                            <span class="text-4xl">📚</span>
+                        </div>
+                        <h3 class="text-xl font-bold text-center mb-2">${p.nama_paket}</h3>
+                        <p class="text-gray-600 text-center mb-4">${p.deskripsi || 'Tidak ada deskripsi'}</p>
+                        <div class="flex justify-between text-sm text-gray-500 border-t pt-4">
+                            <span>⏱️ ${p.waktu} menit</span>
+                            <span>📝 ${p.jumlah_soal} soal</span>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            paketList.innerHTML = html;
+        }
+
+        function pilihPaket(paketId, waktu) {
+            currentPaketId = paketId;
+            timer = waktu * 60; // Konversi menit ke detik
+            currentPaketWaktu = waktu;
+            
+            // Sembunyikan area pemilihan paket, tampilkan area soal
+            document.getElementById('paketSelection').classList.add('hidden');
+            document.getElementById('questionArea').classList.remove('hidden');
+            
+            // Reset timer display
+            const minutes = Math.floor(timer / 60);
+            const seconds = timer % 60;
+            document.getElementById('timer').textContent = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            
+            // Load soal dari paket yang dipilih
+            loadSoalDariPaket(paketId);
+        }
+
+        function kembaliKePaket() {
+            // Reset state
+            clearInterval(timerInterval);
+            questions = [];
+            currentIndex = 0;
+            answers = {};
+            markedQuestions.clear();
+            
+            // Sembunyikan area soal, tampilkan area pemilihan paket
+            document.getElementById('questionArea').classList.add('hidden');
+            document.getElementById('paketSelection').classList.remove('hidden');
+            document.getElementById('questionContent').classList.add('hidden');
+            document.getElementById('loading').classList.remove('hidden');
+            
+            // Reload paket
+            loadPaketUntukSiswa();
+        }
+
+        // ============= LOAD SOAL DARI PAKET =============
+        async function loadSoalDariPaket(paketId) {
+            try {
+                const response = await fetch(`/api/paket-quiz/${paketId}/soal`);
+                questions = await response.json();
+                
+                if (questions.length === 0) {
+                    document.getElementById('loading').innerHTML = `
+                        <p class="text-yellow-600">⚠️ Paket ini belum memiliki soal.</p>
+                        <button onclick="kembaliKePaket()" class="mt-4 bg-blue-600 text-white px-4 py-2 rounded">
+                            ← Kembali ke Daftar Paket
+                        </button>
+                    `;
+                    return;
+                }
+                
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('questionContent').classList.remove('hidden');
+                
+                // Hitung max score
+                let maxScore = 0;
+                questions.forEach(q => maxScore += (q.points || 10));
+                
+                document.getElementById('totalSoal').textContent = questions.length;
+                document.getElementById('totalSoal2').textContent = questions.length;
+                document.getElementById('maxScore').textContent = maxScore;
+                
+                renderQuestionNav();
+                showQuestion(0);
+                
+                // Start timer
+                startTimer();
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('loading').innerHTML = `
+                    <p class="text-red-600">❌ Gagal memuat soal.</p>
+                    <button onclick="kembaliKePaket()" class="mt-4 bg-blue-600 text-white px-4 py-2 rounded">
+                        ← Kembali ke Daftar Paket
+                    </button>
+                `;
+            }
+        }
+
+        // ============= RENDER NAVIGASI SOAL =============
+        function renderQuestionNav() {
+            const nav = document.getElementById('questionNav');
+            nav.innerHTML = '';
+            
+            questions.forEach((q, index) => {
+                const btn = document.createElement('div');
+                btn.className = `question-nav ${getQuestionClass(index)}`;
+                btn.textContent = index + 1;
+                btn.onclick = () => showQuestion(index);
+                nav.appendChild(btn);
+            });
+        }
+
+        function getQuestionClass(index) {
+            if (index === currentIndex) return 'current';
+            if (markedQuestions.has(index)) return 'marked';
+            if (answers[index] !== undefined) return 'answered';
+            return 'bg-gray-200 text-gray-700';
+        }
+
+        // ============= TAMPILKAN SOAL =============
+        function showQuestion(index) {
+            // Hancurkan Sortable instances yang lama
+            sortableInstances.forEach(s => s.destroy());
+            sortableInstances = [];
+            
+            currentIndex = index;
+            const q = questions[index];
+            
+            // Update header
+            document.getElementById('questionSection').textContent = `📖 ${q.section || 'Reading'}`;
+            document.getElementById('questionType').textContent = getTipeSoalIcon(q.tipe_soal || 'multiple_choice');
+            document.getElementById('questionPoints').textContent = `Poin: ${q.points || 10}`;
+            document.getElementById('questionNumber').textContent = `Soal #${q.number || (index + 1)}`;
+            document.getElementById('questionText').textContent = q.question;
+            document.getElementById('markBtn').textContent = markedQuestions.has(index) ? '★' : '☆';
+            
+            // Tampilkan gambar jika ada
+            if (q.image_url) {
+                document.getElementById('questionImage').classList.remove('hidden');
+                document.getElementById('questionImage').querySelector('img').src = q.image_url;
+            } else {
+                document.getElementById('questionImage').classList.add('hidden');
+            }
+            
+            // Tampilkan audio jika ada
+            if (q.audio_url) {
+                document.getElementById('audioPlayer').classList.remove('hidden');
+                document.getElementById('audioPlayer').querySelector('source').src = q.audio_url;
+                document.getElementById('audioPlayer').querySelector('audio').load();
+            } else {
+                document.getElementById('audioPlayer').classList.add('hidden');
+            }
+            
+            // Render container jawaban sesuai tipe soal
+            renderAnswerContainer(q);
+            
+            updateProgress();
+            renderQuestionNav();
+        }
+
+        function getTipeSoalIcon(tipe) {
+            const icons = {
+                'multiple_choice': '🔘 Multiple Choice',
+                'true_false': '✓✗ True/False',
+                'multi_select': '✅ Multi Select',
+                'drag_drop': '🖱️ Drag & Drop',
+                'dropdown': '📋 Dropdown',
+                'reorder': '🔄 Reorder'
+            };
+            return icons[tipe] || '📝 Soal';
+        }
+
+        // ============= RENDER ANSWER CONTAINER =============
+        function renderAnswerContainer(q) {
+            const container = document.getElementById('answerContainer');
+            const tipe = q.tipe_soal || 'multiple_choice';
+            const savedAnswer = answers[currentIndex];
+            
+            let html = '';
+            
+            switch(tipe) {
+                case 'multiple_choice':
+                    html = renderMultipleChoice(q, savedAnswer);
+                    break;
+                case 'true_false':
+                    html = renderTrueFalse(q, savedAnswer);
+                    break;
+                case 'multi_select':
+                    html = renderMultiSelect(q, savedAnswer);
+                    break;
+                case 'drag_drop':
+                    html = renderDragDrop(q, savedAnswer);
+                    break;
+                case 'dropdown':
+                    html = renderDropdown(q, savedAnswer);
+                    break;
+                case 'reorder':
+                    html = renderReorder(q, savedAnswer);
+                    break;
+                default:
+                    html = renderMultipleChoice(q, savedAnswer);
+            }
+            
+            container.innerHTML = html;
+            
+            // Inisialisasi Sortable untuk reorder
+            if (tipe === 'reorder') {
+                initReorder();
+            }
+            
+            // Inisialisasi Drag & Drop
+            if (tipe === 'drag_drop') {
+                initDragDrop();
+            }
+        }
+
+        // ============= RENDER TIPE SOAL =============
+        function renderMultipleChoice(q, savedAnswer) {
+            let html = '<div class="space-y-3">';
+            q.options.forEach((opt, i) => {
+                const letter = String.fromCharCode(65 + i);
+                const isSelected = savedAnswer === i;
+                html += `
+                    <div class="flex items-center p-3 border rounded-lg cursor-pointer hover:bg-gray-50 ${isSelected ? 'bg-green-100 border-green-500' : ''}"
+                         onclick="selectAnswer(${currentIndex}, ${i})">
+                        <div class="w-6 h-6 rounded-full border-2 ${isSelected ? 'border-green-500 bg-green-500' : 'border-gray-400'} flex items-center justify-center mr-3">
+                            ${isSelected ? '<span class="text-white text-sm">✓</span>' : ''}
+                        </div>
+                        <span><span class="font-medium mr-2">${letter}.</span> ${opt}</span>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            return html;
+        }
+
+        function renderTrueFalse(q, savedAnswer) {
+            return `
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="p-4 border rounded-lg cursor-pointer text-center hover:bg-green-50 ${savedAnswer === true ? 'bg-green-100 border-green-500' : ''}"
+                         onclick="selectAnswer(${currentIndex}, true)">
+                        <span class="text-3xl block mb-2">✓</span>
+                        <span class="font-medium">Benar</span>
+                    </div>
+                    <div class="p-4 border rounded-lg cursor-pointer text-center hover:bg-red-50 ${savedAnswer === false ? 'bg-red-100 border-red-500' : ''}"
+                         onclick="selectAnswer(${currentIndex}, false)">
+                        <span class="text-3xl block mb-2">✗</span>
+                        <span class="font-medium">Salah</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMultiSelect(q, savedAnswer) {
+            const selected = savedAnswer || [];
+            let html = '<div class="space-y-3">';
+            q.options.forEach((opt, i) => {
+                const letter = String.fromCharCode(65 + i);
+                const isSelected = selected.includes(i);
+                html += `
+                    <div class="flex items-center p-3 border rounded-lg cursor-pointer hover:bg-gray-50 ${isSelected ? 'bg-green-100 border-green-500' : ''}"
+                         onclick="toggleMultiSelect(${currentIndex}, ${i})">
+                        <div class="w-5 h-5 border-2 rounded ${isSelected ? 'bg-green-500 border-green-500' : 'border-gray-400'} flex items-center justify-center mr-3">
+                            ${isSelected ? '<span class="text-white text-sm">✓</span>' : ''}
+                        </div>
+                        <span><span class="font-medium mr-2">${letter}.</span> ${opt}</span>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            return html;
+        }
+
+        function renderDragDrop(q, savedAnswer) {
+            const items = q.options?.items || ['Item 1', 'Item 2', 'Item 3'];
+            const zones = q.options?.zones || ['Zone A', 'Zone B', 'Zone C'];
+            const saved = savedAnswer || {};
+            
+            let html = '<div class="grid grid-cols-2 gap-4">';
+            
+            // Items yang bisa di-drag
+            html += '<div><h4 class="font-medium mb-2">Item yang tersedia:</h4><div class="space-y-2" id="dragItems">';
+            items.forEach((item, i) => {
+                const isUsed = Object.values(saved).includes(item);
+                if (!isUsed) {
+                    html += `
+                        <div class="drag-item" draggable="true" data-item="${item}">
+                            📦 ${item}
+                        </div>
+                    `;
+                }
+            });
+            html += '</div></div>';
+            
+            // Drop zones
+            html += '<div><h4 class="font-medium mb-2">Tempatkan di sini:</h4><div class="space-y-3" id="dropZones">';
+            zones.forEach((zone, i) => {
+                const placedItem = saved[zone] || '';
+                html += `
+                    <div class="drop-zone" data-zone="${zone}" data-filled="${placedItem ? 'true' : 'false'}">
+                        <div class="font-medium mb-1">${zone}:</div>
+                        ${placedItem ? 
+                            `<div class="drag-item placed" data-item="${placedItem}">📦 ${placedItem}</div>` : 
+                            '<div class="text-gray-400 text-sm italic">Seret item ke sini</div>'
+                        }
+                    </div>
+                `;
+            });
+            html += '</div></div></div>';
+            
+            return html;
+        }
+
+        function renderDropdown(q, savedAnswer) {
+            let html = '<select class="w-full p-3 border rounded-lg" onchange="selectAnswer(' + currentIndex + ', this.value)">';
+            html += '<option value="">-- Pilih jawaban --</option>';
+            q.options.forEach((opt, i) => {
+                const selected = savedAnswer === i ? 'selected' : '';
+                html += `<option value="${i}" ${selected}>${String.fromCharCode(65 + i)}. ${opt}</option>`;
+            });
+            html += '</select>';
+            return html;
+        }
+
+        function renderReorder(q, savedAnswer) {
+            let items = q.options || ['saya', 'makan', 'nasi'];
+            if (savedAnswer) {
+                // Urutkan sesuai jawaban yang disimpan
+                items = savedAnswer.map(i => items[i]);
+            }
+            
+            let html = '<div class="space-y-2" id="reorderList">';
+            items.forEach((item, i) => {
+                html += `
+                    <div class="reorder-item" data-index="${i}">
+                        ☰ ${item}
+                    </div>
+                `;
+            });
+            html += '</div>';
+            return html;
+        }
+
+        // ============= INISIALISASI DRAG & DROP =============
+        function initDragDrop() {
+            const dragItems = document.querySelectorAll('.drag-item');
+            const dropZones = document.querySelectorAll('.drop-zone');
+            
+            dragItems.forEach(item => {
+                item.addEventListener('dragstart', handleDragStart);
+                item.addEventListener('dragend', handleDragEnd);
+            });
+            
+            dropZones.forEach(zone => {
+                zone.addEventListener('dragover', handleDragOver);
+                zone.addEventListener('dragleave', handleDragLeave);
+                zone.addEventListener('drop', handleDrop);
+            });
+        }
+
+        function handleDragStart(e) {
+            e.dataTransfer.setData('text/plain', e.target.dataset.item);
+            e.target.classList.add('dragging');
+        }
+
+        function handleDragEnd(e) {
+            e.target.classList.remove('dragging');
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('active');
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('active');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const zone = e.currentTarget;
+            zone.classList.remove('active');
+            
+            const item = e.dataTransfer.getData('text/plain');
+            const draggedItem = document.querySelector(`[data-item="${item}"]`);
+            
+            if (draggedItem && !zone.dataset.filled) {
+                // Clone item ke zone
+                const clone = draggedItem.cloneNode(true);
+                clone.classList.remove('dragging');
+                clone.setAttribute('draggable', 'false');
+                
+                // Hapus dari items
+                draggedItem.remove();
+                
+                // Tambah ke zone
+                zone.innerHTML = '';
+                zone.appendChild(clone);
+                zone.dataset.filled = 'true';
+                
+                // Update jawaban
+                updateDragDropAnswer();
+            }
+        }
+
+        function updateDragDropAnswer() {
+            const answer = {};
+            document.querySelectorAll('.drop-zone[data-filled="true"]').forEach(zone => {
+                const zoneName = zone.dataset.zone;
+                const item = zone.querySelector('.drag-item')?.dataset.item;
+                if (item) {
+                    answer[zoneName] = item;
+                }
+            });
+            answers[currentIndex] = answer;
+            updateProgress();
+        }
+
+        // ============= INISIALISASI REORDER =============
+        function initReorder() {
+            const el = document.getElementById('reorderList');
+            if (!el) return;
+            
+            const sortable = Sortable.create(el, {
+                animation: 150,
+                onEnd: function() {
+                    updateReorderAnswer();
+                }
+            });
+            sortableInstances.push(sortable);
+        }
+
+        function updateReorderAnswer() {
+            const items = document.querySelectorAll('#reorderList .reorder-item');
+            const answer = Array.from(items).map(item => 
+                parseInt(item.dataset.index)
+            );
+            answers[currentIndex] = answer;
+            updateProgress();
+        }
+
+        // ============= FUNGSI JAWABAN =============
+        function selectAnswer(index, value) {
+            answers[index] = value;
+            showQuestion(currentIndex); // Refresh untuk update tampilan
+            updateProgress();
+            renderQuestionNav();
+        }
+
+        function toggleMultiSelect(index, value) {
+            if (!answers[index]) answers[index] = [];
+            const selected = answers[index];
+            
+            const pos = selected.indexOf(value);
+            if (pos === -1) {
+                selected.push(value);
+            } else {
+                selected.splice(pos, 1);
+            }
+            
+            answers[index] = selected;
+            showQuestion(currentIndex); // Refresh
+            updateProgress();
+            renderQuestionNav();
+        }
+
+        function toggleMark() {
+            if (markedQuestions.has(currentIndex)) {
+                markedQuestions.delete(currentIndex);
+            } else {
+                markedQuestions.add(currentIndex);
+            }
+            document.getElementById('markBtn').textContent = markedQuestions.has(currentIndex) ? '★' : '☆';
+            renderQuestionNav();
+        }
+
+        function prevQuestion() {
+            if (currentIndex > 0) {
+                showQuestion(currentIndex - 1);
+            }
+        }
+
+        function nextQuestion() {
+            if (currentIndex < questions.length - 1) {
+                showQuestion(currentIndex + 1);
+            }
+        }
+
+        function updateProgress() {
+            const answered = Object.keys(answers).length;
+            const progress = (answered / questions.length) * 100;
+            document.getElementById('progressBar').style.width = `${progress}%`;
+            document.getElementById('terjawab').textContent = answered;
+            
+            // Hitung skor sementara
+            let score = 0;
+            questions.forEach((q, index) => {
+                if (answers[index] !== undefined) {
+                    // Sederhanakan dulu, nanti bisa pakai API koreksi
+                    if (q.tipe_soal === 'multiple_choice' && answers[index] === q.correct_answer) {
+                        score += q.points || 10;
+                    }
+                }
+            });
+            document.getElementById('score').textContent = score;
+        }
+
+        // ============= TIMER =============
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                timer--;
+                
+                const minutes = Math.floor(timer / 60);
+                const seconds = timer % 60;
+                document.getElementById('timer').textContent = 
+                    `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                
+                if (timer <= 300) {
+                    document.getElementById('timer').classList.add('timer-red');
+                }
+                
+                if (timer <= 0) {
+                    clearInterval(timerInterval);
+                    alert('⏰ Waktu habis! Quiz akan disubmit.');
+                    submitQuiz();
+                }
+            }, 1000);
+        }
+
+        // ============= ANTI CHEATING =============
+        function setupAntiCheating() {
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) {
+                    violations++;
+                    document.getElementById('violationCount').textContent = violations;
+                    document.getElementById('cheatWarning').classList.remove('hidden');
+                    
+                    setTimeout(() => {
+                        document.getElementById('cheatWarning').classList.add('hidden');
+                    }, 3000);
+                    
+                    if (violations >= 3) {
+                        alert('⚠️ Anda telah pindah tab 3 kali! Quiz akan diakhiri.');
+                        submitQuiz();
+                    }
+                }
+            });
+            
+            // Disable copy paste
+            document.addEventListener('copy', (e) => e.preventDefault());
+            document.addEventListener('paste', (e) => e.preventDefault());
+            document.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+
+        // ============= SUBMIT QUIZ =============
+        async function submitQuiz() {
+            clearInterval(timerInterval);
+            
+            // Hitung hasil (sederhana)
+            let correct = 0;
+            questions.forEach((q, index) => {
+                if (answers[index] !== undefined) {
+                    if (q.tipe_soal === 'multiple_choice' && answers[index] === q.correct_answer) {
+                        correct++;
+                    }
+                }
+            });
+            
+            const totalPoints = questions.reduce((sum, q) => sum + (q.points || 10), 0);
+            const earnedPoints = correct * 10;
+            const percentage = Math.round((earnedPoints / totalPoints) * 100);
+            
+            alert(`🎉 Quiz Selesai!\n\nJawaban Benar: ${correct}/${questions.length}\nSkor: ${earnedPoints}/${totalPoints}\nPersentase: ${percentage}%\nPelanggaran: ${violations}`);
+            
+            // Kembali ke halaman pilihan paket
+            kembaliKePaket();
+        }
+    </script>
+</body>
+</html>

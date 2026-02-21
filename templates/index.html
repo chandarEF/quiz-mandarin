@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Mandarin - Login Siswa</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* HANYA Pattern Chinese background yang spesifik untuk halaman ini */
+        .chinese-pattern {
+            background-color: #f9f9f9;
+            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23e63946' fill-opacity='0.1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+        }
+    </style>
+</head>
+<body class="chinese-pattern min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-96 max-w-full overflow-hidden">
+        <!-- Header Merah -->
+        <div class="bg-red-600 p-6 text-center">
+            <div class="text-5xl mb-2">📚</div>
+            <h1 class="text-3xl font-bold text-white">中文测验</h1>
+            <p class="text-red-100 mt-1 text-sm">Quiz Bahasa Mandarin</p>
+        </div>
+        
+        <!-- Body Form -->
+        <div class="p-6">
+            <h2 class="text-center text-gray-700 mb-6 font-medium">Login Siswa</h2>
+            
+            <!-- FORM LOGIN - TANPA DEFAULT VALUE -->
+            <form id="loginForm" autocomplete="off">
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-1 text-sm font-medium">NIS</label>
+                    <input type="text" 
+                           id="nis" 
+                           name="nis" 
+                           placeholder="Masukkan NIS (contoh: S123456)"
+                           autocomplete="off"
+                           required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition">
+                </div>
+                
+                <div class="mb-6">
+                    <label class="block text-gray-700 mb-1 text-sm font-medium">Password</label>
+                    <input type="password" 
+                           id="password" 
+                           name="password" 
+                           placeholder="Masukkan password"
+                           autocomplete="off"
+                           required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition">
+                </div>
+                
+                <button type="submit" 
+                        id="loginButton"
+                        class="w-full bg-red-600 text-white font-semibold py-2.5 rounded-lg hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    Masuk
+                </button>
+            </form>
+            
+            <!-- Pesan Error/Success -->
+            <div id="message" class="mt-4 text-center text-sm hidden message-animation"></div>
+            
+            <!-- Link ke Login Guru -->
+            <div class="mt-4 text-center">
+                <a href="/login-guru" class="text-sm text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1 transition">
+                    👨‍🏫 Login sebagai Guru
+                </a>
+            </div>
+        </div>
+        
+        <!-- Footer -->
+        <div class="bg-gray-50 px-6 py-3 text-center text-xs text-gray-500 border-t">
+            © 2026 Quiz Mandarin - v1.0
+        </div>
+    </div>
+
+    <!-- Info Demo (Bisa dihapus untuk production) -->
+    <div class="fixed bottom-4 right-4 bg-yellow-100 border border-yellow-400 text-yellow-800 px-4 py-2 rounded-lg shadow-lg text-xs max-w-xs">
+        <p class="font-medium mb-1">📝 Data Demo:</p>
+        <p>• S123456 / budi123 (X-A)</p>
+        <p>• S123457 / siti123 (X-A)</p>
+        <p>• S123458 / ahmad123 (X-B)</p>
+        <p class="mt-1 text-yellow-700">*Data tidak tersimpan di browser</p>
+    </div>
+
+    <script>
+        // Fungsi untuk menampilkan pesan
+        function showMessage(text, type = 'error') {
+            const messageDiv = document.getElementById('message');
+            messageDiv.textContent = text;
+            messageDiv.className = `mt-4 text-center text-sm message-animation ${
+                type === 'success' ? 'text-green-600' : 'text-red-600'
+            }`;
+            messageDiv.classList.remove('hidden');
+            
+            // Auto hide setelah 3 detik untuk pesan sukses
+            if (type === 'success') {
+                setTimeout(() => {
+                    messageDiv.classList.add('hidden');
+                }, 3000);
+            }
+        }
+
+        // Fungsi untuk mengubah state tombol loading
+        function setLoading(isLoading) {
+            const button = document.getElementById('loginButton');
+            if (isLoading) {
+                button.innerHTML = '<span class="inline-flex items-center gap-2"><span class="animate-spin">⏳</span> Memproses...</span>';
+                button.disabled = true;
+            } else {
+                button.innerHTML = 'Masuk';
+                button.disabled = false;
+            }
+        }
+
+        // Handle form submission
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const nis = document.getElementById('nis').value.trim();
+            const password = document.getElementById('password').value;
+            const messageDiv = document.getElementById('message');
+            
+            // Validasi input
+            if (!nis || !password) {
+                showMessage('NIS dan Password harus diisi!', 'error');
+                return;
+            }
+            
+            // Validasi format NIS (opsional)
+            if (!nis.startsWith('S') || nis.length < 4) {
+                showMessage('Format NIS tidak valid (contoh: S123456)', 'error');
+                return;
+            }
+            
+            // Tampilkan loading
+            setLoading(true);
+            messageDiv.classList.add('hidden');
+            
+            try {
+                // Panggil API login siswa
+                const response = await fetch('/api/student/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        nis: nis,
+                        password: password
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    // Simpan data siswa di sessionStorage (akan hilang saat browser ditutup)
+                    sessionStorage.setItem('currentStudent', JSON.stringify(result.student));
+                    
+                    // Tampilkan pesan sukses
+                    showMessage('✅ Login berhasil! Mengalihkan...', 'success');
+                    
+                    // Reset form untuk keamanan
+                    document.getElementById('nis').value = '';
+                    document.getElementById('password').value = '';
+                    
+                    // Redirect ke halaman quiz
+                    setTimeout(() => {
+                        window.location.href = '/quiz';
+                    }, 1000);
+                } else {
+                    // Login gagal
+                    showMessage(result.message || '❌ NIS atau Password salah!', 'error');
+                    
+                    // Reset form
+                    document.getElementById('nis').value = '';
+                    document.getElementById('password').value = '';
+                    document.getElementById('nis').focus();
+                    
+                    setLoading(false);
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                showMessage('❌ Terjadi kesalahan server. Silakan coba lagi.', 'error');
+                
+                // Reset form
+                document.getElementById('nis').value = '';
+                document.getElementById('password').value = '';
+                document.getElementById('nis').focus();
+                
+                setLoading(false);
+            }
+        });
+
+        // Bersihkan form saat halaman dimuat
+        window.addEventListener('load', function() {
+            // Hapus sessionStorage jika ada (logout otomatis saat buka halaman login)
+            sessionStorage.removeItem('currentStudent');
+            
+            // Reset form
+            document.getElementById('nis').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('nis').focus();
+        });
+
+        // Bersihkan form saat user kembali ke halaman ini (pakai bfcache)
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted) {
+                document.getElementById('nis').value = '';
+                document.getElementById('password').value = '';
+                setLoading(false);
+            }
+        });
+
+        // Validasi input realtime (opsional)
+        document.getElementById('nis').addEventListener('input', function() {
+            document.getElementById('message').classList.add('hidden');
+        });
+
+        document.getElementById('password').addEventListener('input', function() {
+            document.getElementById('message').classList.add('hidden');
+        });
+
+        // Cek apakah user sudah login (seharusnya tidak, karena sessionStorage dihapus)
+        // Tapi untuk keamanan ekstra, tetap cek dan redirect jika sudah login
+        const student = sessionStorage.getItem('currentStudent');
+        if (student) {
+            try {
+                const studentData = JSON.parse(student);
+                if (studentData && studentData.student_id) {
+                    console.log('User sudah login, redirect ke quiz');
+                    window.location.href = '/quiz';
+                }
+            } catch (e) {
+                // Jika data corrupted, hapus
+                sessionStorage.removeItem('currentStudent');
+            }
+        }
+    </script>
+</body>
+</html>

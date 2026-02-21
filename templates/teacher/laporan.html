@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Nilai - Quiz Mandarin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* ============= MODAL STYLES (KHUSUS LAPORAN) ============= */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+
+        /* Override animate-spin dari style.css */
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold">📊 Laporan Nilai Siswa</h1>
+            <div class="space-x-2">
+                <button onclick="exportToExcel()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                    📥 Export Excel
+                </button>
+                <a href="/teacher/dashboard" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    ← Kembali ke Dashboard
+                </a>
+            </div>
+        </div>
+
+        <!-- Filter Section -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="font-bold text-lg mb-4">🔍 Filter Laporan</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-gray-700 mb-2">Pilih Paket Quiz</label>
+                    <select id="filterPaket" class="w-full p-2 border rounded-lg">
+                        <option value="">Semua Paket</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-2">Pilih Kelas</label>
+                    <select id="filterKelas" class="w-full p-2 border rounded-lg">
+                        <option value="">Semua Kelas</option>
+                        <option value="X-A">X-A</option>
+                        <option value="X-B">X-B</option>
+                        <option value="XI-A">XI-A</option>
+                        <option value="XI-B">XI-B</option>
+                        <option value="XII-A">XII-A</option>
+                        <option value="XII-B">XII-B</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-2">Status</label>
+                    <select id="filterStatus" class="w-full p-2 border rounded-lg">
+                        <option value="all">Semua</option>
+                        <option value="lulus">Lulus (≥70)</option>
+                        <option value="tidak_lulus">Tidak Lulus (<70)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex justify-end mt-4 space-x-2">
+                <button onclick="applyFilter()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    🔍 Terapkan Filter
+                </button>
+                <button onclick="resetFilter()" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    ↻ Reset
+                </button>
+            </div>
+        </div>
+
+        <!-- Statistik Ringkasan -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-blue-50 rounded-lg shadow p-4">
+                <p class="text-sm text-blue-800">Total Siswa Ujian</p>
+                <p class="text-2xl font-bold text-blue-600" id="totalSiswa">0</p>
+            </div>
+            <div class="bg-green-50 rounded-lg shadow p-4">
+                <p class="text-sm text-green-800">Rata-rata Nilai</p>
+                <p class="text-2xl font-bold text-green-600" id="rataRata">0</p>
+            </div>
+            <div class="bg-yellow-50 rounded-lg shadow p-4">
+                <p class="text-sm text-yellow-800">Tertinggi</p>
+                <p class="text-2xl font-bold text-yellow-600" id="nilaiTertinggi">0</p>
+            </div>
+            <div class="bg-red-50 rounded-lg shadow p-4">
+                <p class="text-sm text-red-800">Terendah</p>
+                <p class="text-2xl font-bold text-red-600" id="nilaiTerendah">0</p>
+            </div>
+        </div>
+
+        <!-- Grafik Nilai -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="font-bold text-lg mb-4">📈 Grafik Distribusi Nilai</h2>
+            <canvas id="nilaiChart" height="100"></canvas>
+        </div>
+
+        <!-- Tabel Hasil Ujian -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-bold text-lg">📋 Hasil Ujian Siswa</h2>
+                <span class="text-sm text-gray-600" id="totalData">Menampilkan 0 data</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full" id="tabelNilai">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="p-3 text-left">No</th>
+                            <th class="p-3 text-left">NIS</th>
+                            <th class="p-3 text-left">Nama</th>
+                            <th class="p-3 text-left">Kelas</th>
+                            <th class="p-3 text-left">Paket Quiz</th>
+                            <th class="p-3 text-left">Skor</th>
+                            <th class="p-3 text-left">Persentase</th>
+                            <th class="p-3 text-left">Tanggal</th>
+                            <th class="p-3 text-left">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="daftarNilai">
+                        <tr>
+                            <td colspan="9" class="p-4 text-center text-gray-500">
+                                <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+                                <p class="mt-2">Memuat data...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Detail Siswa -->
+    <div id="detailModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal('detailModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">📋 Detail Jawaban Siswa</h2>
+            <div id="detailContent" class="space-y-4">
+                <p>Memuat data...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let allResults = [];
+        let chartInstance = null;
+
+        // Load data
+        async function loadData() {
+            try {
+                // Load paket untuk filter
+                const paketRes = await fetch('/api/paket-quiz');
+                const pakets = await paketRes.json();
+                
+                let paketOptions = '<option value="">Semua Paket</option>';
+                pakets.forEach(p => {
+                    paketOptions += `<option value="${p.id}">${p.nama_paket}</option>`;
+                });
+                document.getElementById('filterPaket').innerHTML = paketOptions;
+
+                // Load hasil ujian (simulasi - nanti bisa dari API)
+                // Untuk sementara pakai data dummy
+                allResults = generateDummyData();
+                displayResults(allResults);
+                
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+
+        // Generate data dummy untuk testing
+        function generateDummyData() {
+            const data = [];
+            const namaSiswa = ['Budi Santoso', 'Siti Aminah', 'Ahmad Fauzi', 'Dewi Lestari', 'Rizki Pratama'];
+            const kelas = ['X-A', 'X-A', 'X-B', 'X-B', 'XI-A'];
+            const paket = ['UTS Mandarin Kelas X', 'UAS Mandarin Kelas X', 'Quiz Harian 1'];
+            const paketId = [1, 2, 3];
+            
+            for (let i = 0; i < 15; i++) {
+                const randomIdx = Math.floor(Math.random() * 5);
+                const randomPaket = Math.floor(Math.random() * 3);
+                const skor = Math.floor(Math.random() * 40) + 60; // 60-100
+                
+                data.push({
+                    id: i + 1,
+                    nis: `S${12345 + i}`,
+                    nama: namaSiswa[randomIdx] + (i > 4 ? ' ' + (i+1) : ''),
+                    kelas: kelas[randomIdx] || 'X-A',
+                    paket_id: paketId[randomPaket],
+                    paket: paket[randomPaket],
+                    skor: skor,
+                    max_skor: 100,
+                    persentase: skor,
+                    tanggal: new Date(2024, 0, Math.floor(Math.random() * 30) + 1).toLocaleDateString('id-ID')
+                });
+            }
+            return data;
+        }
+
+        // Tampilkan hasil
+        function displayResults(data) {
+            // Update statistik
+            updateStats(data);
+            
+            // Update grafik
+            updateChart(data);
+            
+            // Update tabel
+            let html = '';
+            if (data.length === 0) {
+                html = '<tr><td colspan="9" class="p-4 text-center text-gray-500">Tidak ada data</td></tr>';
+            } else {
+                data.forEach((d, index) => {
+                    const persenClass = d.persentase >= 70 ? 'text-green-600' : 'text-red-600';
+                    const bgClass = d.persentase >= 70 ? 'bg-green-50' : 'bg-red-50';
+                    
+                    html += `
+                        <tr class="border-t hover:bg-gray-50 ${bgClass}">
+                            <td class="p-3">${index + 1}</td>
+                            <td class="p-3 font-mono text-sm">${d.nis}</td>
+                            <td class="p-3 font-medium">${d.nama}</td>
+                            <td class="p-3">${d.kelas}</td>
+                            <td class="p-3">${d.paket}</td>
+                            <td class="p-3">${d.skor}/${d.max_skor}</td>
+                            <td class="p-3">
+                                <span class="font-bold ${persenClass}">${d.persentase}%</span>
+                            </td>
+                            <td class="p-3 text-sm">${d.tanggal}</td>
+                            <td class="p-3">
+                                <button onclick="lihatDetail(${d.id})" class="text-blue-600 hover:text-blue-800" title="Lihat Detail">
+                                    👁️
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+            document.getElementById('daftarNilai').innerHTML = html;
+            document.getElementById('totalData').textContent = `Menampilkan ${data.length} data`;
+        }
+
+        // Update statistik
+        function updateStats(data) {
+            if (data.length === 0) {
+                document.getElementById('totalSiswa').textContent = '0';
+                document.getElementById('rataRata').textContent = '0';
+                document.getElementById('nilaiTertinggi').textContent = '0';
+                document.getElementById('nilaiTerendah').textContent = '0';
+                return;
+            }
+            
+            const total = data.length;
+            const rata = data.reduce((sum, d) => sum + d.persentase, 0) / total;
+            const tertinggi = Math.max(...data.map(d => d.persentase));
+            const terendah = Math.min(...data.map(d => d.persentase));
+            
+            document.getElementById('totalSiswa').textContent = total;
+            document.getElementById('rataRata').textContent = rata.toFixed(1) + '%';
+            document.getElementById('nilaiTertinggi').textContent = tertinggi + '%';
+            document.getElementById('nilaiTerendah').textContent = terendah + '%';
+        }
+
+        // Update grafik
+        function updateChart(data) {
+            const ctx = document.getElementById('nilaiChart').getContext('2d');
+            
+            // Hancurkan chart lama jika ada
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+            
+            // Kelompokkan nilai
+            const groups = {
+                '0-20': 0, '21-40': 0, '41-60': 0, '61-80': 0, '81-100': 0
+            };
+            
+            data.forEach(d => {
+                if (d.persentase <= 20) groups['0-20']++;
+                else if (d.persentase <= 40) groups['21-40']++;
+                else if (d.persentase <= 60) groups['41-60']++;
+                else if (d.persentase <= 80) groups['61-80']++;
+                else groups['81-100']++;
+            });
+            
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(groups),
+                    datasets: [{
+                        label: 'Jumlah Siswa',
+                        data: Object.values(groups),
+                        backgroundColor: [
+                            'rgba(255, 99, 132, 0.5)',
+                            'rgba(255, 159, 64, 0.5)',
+                            'rgba(255, 205, 86, 0.5)',
+                            'rgba(75, 192, 192, 0.5)',
+                            'rgba(54, 162, 235, 0.5)'
+                        ],
+                        borderColor: [
+                            'rgb(255, 99, 132)',
+                            'rgb(255, 159, 64)',
+                            'rgb(255, 205, 86)',
+                            'rgb(75, 192, 192)',
+                            'rgb(54, 162, 235)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            stepSize: 1
+                        }
+                    }
+                }
+            });
+        }
+
+        // Filter
+        function applyFilter() {
+            const paketId = document.getElementById('filterPaket').value;
+            const kelas = document.getElementById('filterKelas').value;
+            const status = document.getElementById('filterStatus').value;
+            
+            let filtered = [...allResults];
+            
+            if (paketId) {
+                filtered = filtered.filter(d => d.paket_id == paketId);
+            }
+            
+            if (kelas) {
+                filtered = filtered.filter(d => d.kelas === kelas);
+            }
+            
+            if (status === 'lulus') {
+                filtered = filtered.filter(d => d.persentase >= 70);
+            } else if (status === 'tidak_lulus') {
+                filtered = filtered.filter(d => d.persentase < 70);
+            }
+            
+            displayResults(filtered);
+        }
+
+        function resetFilter() {
+            document.getElementById('filterPaket').value = '';
+            document.getElementById('filterKelas').value = '';
+            document.getElementById('filterStatus').value = 'all';
+            displayResults(allResults);
+        }
+
+        // ===== FUNGSI EXPORT EXCEL YANG BERFUNGSI =====
+        function exportToExcel() {
+            // Ambil data dari tabel
+            const table = document.getElementById('tabelNilai');
+            const rows = table.querySelectorAll('tbody tr');
+            
+            if (rows.length === 0 || (rows.length === 1 && rows[0].cells.length === 1)) {
+                alert('Tidak ada data untuk diekspor!');
+                return;
+            }
+            
+            // Buat array untuk menyimpan data
+            const dataToExport = [];
+            
+            // Ambil header
+            const headers = [];
+            const headerCells = table.querySelectorAll('thead th');
+            for (let i = 0; i < headerCells.length - 1; i++) { // -1 untuk skip kolom aksi
+                headers.push(headerCells[i].textContent.trim());
+            }
+            
+            // Ambil data dari setiap baris
+            rows.forEach(row => {
+                if (row.cells.length > 1 && !row.cells[0].textContent.includes('Memuat')) {
+                    const rowData = {};
+                    for (let i = 0; i < headers.length; i++) {
+                        rowData[headers[i]] = row.cells[i].textContent.trim();
+                    }
+                    dataToExport.push(rowData);
+                }
+            });
+            
+            if (dataToExport.length === 0) {
+                alert('Tidak ada data untuk diekspor!');
+                return;
+            }
+            
+            // Buat file CSV
+            let csvContent = headers.join(',') + '\n';
+            
+            dataToExport.forEach(row => {
+                const rowValues = headers.map(header => {
+                    const value = row[header] || '';
+                    // Handle nilai yang mengandung koma
+                    return value.includes(',') ? `"${value}"` : value;
+                });
+                csvContent += rowValues.join(',') + '\n';
+            });
+            
+            // Download file
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            
+            // Buat nama file dengan timestamp
+            const now = new Date();
+            const timestamp = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}`;
+            
+            link.href = url;
+            link.setAttribute('download', `laporan_nilai_${timestamp}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            // Tampilkan notifikasi sukses
+            alert(`✅ Berhasil mengekspor ${dataToExport.length} data!`);
+        }
+
+        // Lihat detail jawaban
+        function lihatDetail(id) {
+            const data = allResults.find(d => d.id === id);
+            if (!data) return;
+            
+            const modal = document.getElementById('detailModal');
+            const content = document.getElementById('detailContent');
+            
+            content.innerHTML = `
+                <div class="bg-blue-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">${data.nama}</h3>
+                    <p><span class="font-medium">NIS:</span> ${data.nis}</p>
+                    <p><span class="font-medium">Kelas:</span> ${data.kelas}</p>
+                    <p><span class="font-medium">Paket:</span> ${data.paket}</p>
+                    <p><span class="font-medium">Skor:</span> ${data.skor}/${data.max_skor} (${data.persentase}%)</p>
+                    <p><span class="font-medium">Tanggal:</span> ${data.tanggal}</p>
+                </div>
+                <div class="mt-4 p-4 bg-yellow-50 rounded-lg">
+                    <p class="text-yellow-800">📝 Detail jawaban akan segera hadir!</p>
+                </div>
+            `;
+            
+            modal.style.display = 'block';
+        }
+
+        // Tutup modal
+        function tutupModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        // Tutup modal jika klik di luar
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+
+        // Load data saat halaman dimuat
+        loadData();
+    </script>
+</body>
+</html>

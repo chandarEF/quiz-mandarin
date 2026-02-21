@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelola Paket Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* ============= MODAL STYLES (KHUSUS PAKET QUIZ) ============= */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 10% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+
+        /* ============= STATUS BADGE UNTUK AKSES KELAS (KHUSUS PAKET QUIZ) ============= */
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 500;
+            margin: 2px 0;
+        }
+
+        .status-unassigned {
+            background-color: #6c757d20;
+            color: #6c757d;
+            border-left: 4px solid #6c757d;
+        }
+
+        .status-semua {
+            background-color: #28a74520;
+            color: #28a745;
+            border-left: 4px solid #28a745;
+        }
+
+        .status-tertentu {
+            background-color: #007bff20;
+            color: #007bff;
+            border-left: 4px solid #007bff;
+        }
+
+        /* ============= KELAS CHECKBOX GROUP STYLES (KHUSUS PAKET QUIZ) ============= */
+        .kelas-checkbox-group {
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 10px;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+        }
+
+        .kelas-checkbox-item {
+            padding: 8px 12px;
+            margin: 4px 0;
+            background-color: white;
+            border-radius: 6px;
+            border: 1px solid #e9ecef;
+            transition: all 0.2s;
+        }
+
+        .kelas-checkbox-item:hover {
+            background-color: #e9ecef;
+            border-color: #ced4da;
+        }
+
+        .kelas-checkbox-item input[type="checkbox"] {
+            margin-right: 10px;
+            transform: scale(1.1);
+        }
+
+        /* ============= PAKET AKSES INFO STYLES (KHUSUS PAKET QUIZ) ============= */
+        .paket-akses-info {
+            font-size: 0.85em;
+            padding: 4px 8px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-top: 5px;
+        }
+
+        .paket-akses-info.unassigned {
+            background-color: #f8f9fa;
+            color: #6c757d;
+            border: 1px dashed #6c757d;
+        }
+
+        .paket-akses-info.semua {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .paket-akses-info.tertentu {
+            background-color: #cce5ff;
+            color: #004085;
+            border: 1px solid #b8daff;
+        }
+
+        /* ============= AKSES BADGE STYLES (MENGGUNAKAN TAILWIND) ============= */
+        .akses-badge {
+            @apply inline-block px-2 py-1 rounded-full text-xs font-bold mr-1 mb-1;
+        }
+
+        /* ============= CUSTOM SCROLLBAR (KHUSUS PAKET QUIZ) ============= */
+        #kelasCheckboxList::-webkit-scrollbar {
+            width: 8px;
+        }
+        #kelasCheckboxList::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        #kelasCheckboxList::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        #kelasCheckboxList::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        /* ============= TRANSITION EFFECTS (KHUSUS PAKET QUIZ) ============= */
+        .hover-scale {
+            transition: transform 0.2s;
+        }
+        .hover-scale:hover {
+            transform: scale(1.05);
+        }
+
+        /* Override animate-spin dari style.css */
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold">📦 Kelola Paket Quiz</h1>
+            <div class="space-x-2">
+                <button onclick="showStatistik()" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">
+                    📊 Statistik
+                </button>
+                <a href="/teacher/dashboard" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    ← Kembali
+                </a>
+            </div>
+        </div>
+
+        <!-- Form Tambah Paket -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="font-bold text-lg mb-4">Tambah Paket Baru</h2>
+            <form id="formTambahPaket" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-gray-700 mb-2">Nama Paket</label>
+                    <input type="text" id="namaPaket" required
+                           class="w-full p-2 border rounded-lg focus:outline-none focus:border-blue-500"
+                           placeholder="Contoh: UTS Mandarin Kelas X">
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-2">Waktu (menit)</label>
+                    <input type="number" id="waktu" value="60" min="1"
+                           class="w-full p-2 border rounded-lg focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-gray-700 mb-2">Deskripsi</label>
+                    <textarea id="deskripsi" rows="2"
+                              class="w-full p-2 border rounded-lg focus:outline-none focus:border-blue-500"
+                              placeholder="Deskripsi paket quiz..."></textarea>
+                </div>
+                <div class="md:col-span-2">
+                    <button type="submit" class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700">
+                        ➕ Tambah Paket
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Search dan Filter -->
+        <div class="bg-white rounded-lg shadow p-4 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div>
+                    <label class="block text-gray-700 mb-1 text-sm">🔍 Cari Paket</label>
+                    <input type="text" id="searchPaket" placeholder="Nama paket..." 
+                           class="w-full p-2 border rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-1 text-sm">📚 Filter Akses</label>
+                    <select id="filterAkses" class="w-full p-2 border rounded-lg text-sm">
+                        <option value="all">Semua Paket</option>
+                        <option value="semua">Semua Kelas</option>
+                        <option value="tertentu">Kelas Tertentu</option>
+                        <option value="belum">Belum Di-assign</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-1 text-sm">📊 Status Soal</label>
+                    <select id="filterStatus" class="w-full p-2 border rounded-lg text-sm">
+                        <option value="all">Semua</option>
+                        <option value="with-questions">Memiliki Soal</option>
+                        <option value="without-questions">Tidak Ada Soal</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button onclick="resetFilter()" class="bg-gray-500 text-white px-4 py-2 rounded text-sm hover:bg-gray-600 w-full">
+                        ↻ Reset Filter
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Daftar Paket -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-bold text-lg">📋 Daftar Paket Quiz</h2>
+                <span class="text-sm text-gray-600" id="totalPaket">Total: 0 paket</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="p-3 text-left">No</th>
+                            <th class="p-3 text-left">Nama Paket</th>
+                            <th class="p-3 text-left">Deskripsi</th>
+                            <th class="p-3 text-left">Waktu</th>
+                            <th class="p-3 text-left">Akses Kelas</th>
+                            <th class="p-3 text-left">Jumlah Soal</th>
+                            <th class="p-3 text-left">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="daftarPaket">
+                        <!-- Akan diisi JavaScript -->
+                        <tr>
+                            <td colspan="7" class="p-4 text-center text-gray-500">
+                                <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+                                <p class="mt-2">Memuat data...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Atur Kelas (VERSI UPDATE) -->
+    <div id="kelasModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal('kelasModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">👥 Atur Kelas untuk Paket</h2>
+            <h3 class="text-lg font-semibold mb-2" id="modalPaketNama"></h3>
+            
+            <!-- Opsi Semua Kelas -->
+            <div class="mb-4 p-3 bg-blue-50 rounded-lg">
+                <label class="flex items-center space-x-3">
+                    <input type="checkbox" id="semuaKelasCheckbox" onchange="toggleSemuaKelas()" 
+                           class="w-5 h-5 text-blue-600">
+                    <span class="font-medium">🌍 Semua Kelas (berlaku untuk semua kelas)</span>
+                </label>
+                <p class="text-sm text-gray-600 ml-8 mt-1">
+                    Centang ini jika paket boleh diakses oleh SEMUA kelas
+                </p>
+            </div>
+            
+            <div class="mb-4">
+                <p class="text-sm text-gray-600 mb-2">
+                    Atau pilih kelas tertentu yang dapat mengakses paket ini:
+                </p>
+                <p class="text-sm text-red-500 mb-2 font-semibold">
+                    ⚠️ Jika tidak ada kelas yang dipilih, paket TIDAK akan muncul untuk kelas manapun (status: Belum Di-assign)
+                </p>
+                
+                <!-- Loading untuk daftar kelas -->
+                <div id="kelasLoading" class="text-center py-4 hidden">
+                    <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+                    <p class="mt-2 text-sm text-gray-600">Memuat daftar kelas...</p>
+                </div>
+                
+                <!-- Daftar kelas dalam bentuk checkbox -->
+                <div id="kelasCheckboxList" class="kelas-checkbox-group grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <!-- Akan diisi dengan checkbox -->
+                </div>
+                
+                <!-- Tombol Select All / Deselect All -->
+                <div class="flex justify-between mt-3">
+                    <button type="button" onclick="selectAllKelas()" class="text-blue-600 text-sm hover:underline">
+                        ✓ Pilih Semua Kelas
+                    </button>
+                    <button type="button" onclick="deselectAllKelas()" class="text-gray-600 text-sm hover:underline">
+                        ✗ Hapus Semua
+                    </button>
+                </div>
+            </div>
+            
+            <div class="flex justify-end space-x-2">
+                <button onclick="tutupModal('kelasModal')" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    Batal
+                </button>
+                <button onclick="simpanAturKelas()" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">
+                    Simpan Pengaturan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Statistik -->
+    <div id="statistikModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal('statistikModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">📊 Statistik Paket Quiz</h2>
+            <div id="statistikContent" class="space-y-4">
+                <p>Memuat data...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data paket global untuk filter
+        let allPakets = [];
+        let currentPaketId = null;
+        let semuaKelasStatus = false;
+
+        // Load daftar paket
+        async function loadPaket() {
+            try {
+                const response = await fetch('/api/paket-quiz');
+                allPakets = await response.json();
+                
+                // Update total paket
+                document.getElementById('totalPaket').textContent = `Total: ${allPakets.length} paket`;
+                
+                displayPaket(allPakets);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('daftarPaket').innerHTML = '<tr><td colspan="7" class="p-4 text-center text-red-500">Gagal memuat data</td></tr>';
+            }
+        }
+
+        // Display paket dengan filter
+        function displayPaket(pakets) {
+            let html = '';
+            if (pakets.length === 0) {
+                html = '<tr><td colspan="7" class="p-4 text-center text-gray-500">Belum ada paket quiz. Tambahkan paket baru!</td></tr>';
+            } else {
+                pakets.sort((a, b) => a.id - b.id).forEach((p, index) => {
+                    // Warna background berdasarkan jumlah soal
+                    const soalClass = p.jumlah_soal > 0 ? 'bg-green-50' : 'bg-yellow-50';
+                    
+                    // Tampilkan akses kelas dengan status yang jelas
+                    let aksesHtml = '';
+                    if (p.akses_kelas === 'semua') {
+                        aksesHtml = '<span class="akses-badge bg-green-100 text-green-800 status-badge status-semua">🌍 Semua Kelas</span>';
+                    } else if (p.akses_kelas) {
+                        const kelasList = p.akses_kelas.split(',');
+                        aksesHtml = '<div class="flex flex-wrap">';
+                        kelasList.forEach(k => {
+                            aksesHtml += `<span class="akses-badge bg-blue-100 text-blue-800 status-badge status-tertentu mr-1 mb-1">${k}</span>`;
+                        });
+                        aksesHtml += '</div>';
+                    } else {
+                        aksesHtml = '<span class="akses-badge bg-gray-100 text-gray-500 status-badge status-unassigned">⏳ Belum Di-assign</span>';
+                    }
+                    
+                    html += `
+                        <tr class="border-t hover:bg-gray-50 ${soalClass}">
+                            <td class="p-3">${index + 1}</td>
+                            <td class="p-3 font-medium">
+                                ${p.nama_paket}
+                                ${p.akses_kelas === 'semua' ? 
+                                  '<span class="ml-2 px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs">Semua Kelas</span>' : 
+                                  p.akses_kelas ? 
+                                  '<span class="ml-2 px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full text-xs">Terbatas</span>' :
+                                  '<span class="ml-2 px-2 py-0.5 bg-gray-100 text-gray-500 rounded-full text-xs">Pending</span>'}
+                            </td>
+                            <td class="p-3">${p.deskripsi || '-'}</td>
+                            <td class="p-3">${p.waktu} menit</td>
+                            <td class="p-3">${aksesHtml}</td>
+                            <td class="p-3">
+                                <span class="px-2 py-1 rounded-full text-xs font-bold ${p.jumlah_soal > 0 ? 'bg-green-200 text-green-800' : 'bg-yellow-200 text-yellow-800'}">
+                                    ${p.jumlah_soal || 0} soal
+                                </span>
+                            </td>
+                            <td class="p-3">
+                                <div class="flex flex-wrap gap-1">
+                                    <button onclick="aturKelasPaket(${p.id}, '${p.nama_paket}')" 
+                                            class="bg-indigo-100 text-indigo-700 px-2 py-1 rounded text-sm hover:bg-indigo-200 hover-scale" 
+                                            title="Atur Kelas">
+                                        👥
+                                    </button>
+                                    <button onclick="editPaket(${p.id})" 
+                                            class="bg-blue-100 text-blue-700 px-2 py-1 rounded text-sm hover:bg-blue-200 hover-scale" 
+                                            title="Edit">
+                                        ✏️
+                                    </button>
+                                    <button onclick="duplicatePaket(${p.id})" 
+                                            class="bg-purple-100 text-purple-700 px-2 py-1 rounded text-sm hover:bg-purple-200 hover-scale" 
+                                            title="Duplikasi">
+                                        📋
+                                    </button>
+                                    <button onclick="exportNilai(${p.id})" 
+                                            class="bg-green-100 text-green-700 px-2 py-1 rounded text-sm hover:bg-green-200 hover-scale" 
+                                            title="Export Nilai">
+                                        📊
+                                    </button>
+                                    <button onclick="hapusPaket(${p.id})" 
+                                            class="bg-red-100 text-red-700 px-2 py-1 rounded text-sm hover:bg-red-200 hover-scale" 
+                                            title="Hapus">
+                                        🗑️
+                                    </button>
+                                    <a href="/teacher/soal/${p.id}" 
+                                       class="bg-yellow-100 text-yellow-700 px-2 py-1 rounded text-sm hover:bg-yellow-200 hover-scale" 
+                                       title="Kelola Soal">
+                                        📝
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+            document.getElementById('daftarPaket').innerHTML = html;
+        }
+
+        // Filter tabel
+        function filterTable() {
+            const searchText = document.getElementById('searchPaket').value.toLowerCase();
+            const filterAkses = document.getElementById('filterAkses').value;
+            const filterStatus = document.getElementById('filterStatus').value;
+            
+            const filtered = allPakets.filter(p => {
+                // Filter search
+                const matchesSearch = p.nama_paket.toLowerCase().includes(searchText) || 
+                                     (p.deskripsi && p.deskripsi.toLowerCase().includes(searchText));
+                
+                // Filter akses
+                let matchesAkses = true;
+                if (filterAkses === 'semua') {
+                    matchesAkses = p.akses_kelas === 'semua';
+                } else if (filterAkses === 'tertentu') {
+                    matchesAkses = p.akses_kelas && p.akses_kelas !== 'semua';
+                } else if (filterAkses === 'belum') {
+                    matchesAkses = !p.akses_kelas;
+                }
+                
+                // Filter status soal
+                let matchesStatus = true;
+                if (filterStatus === 'with-questions') {
+                    matchesStatus = p.jumlah_soal > 0;
+                } else if (filterStatus === 'without-questions') {
+                    matchesStatus = p.jumlah_soal === 0;
+                }
+                
+                return matchesSearch && matchesAkses && matchesStatus;
+            });
+            
+            displayPaket(filtered);
+        }
+
+        // Reset filter
+        function resetFilter() {
+            document.getElementById('searchPaket').value = '';
+            document.getElementById('filterAkses').value = 'all';
+            document.getElementById('filterStatus').value = 'all';
+            displayPaket(allPakets);
+        }
+
+        // ============= FUNGSI ATUR KELAS (VERSI UPDATE) =============
+        async function aturKelasPaket(paketId, paketNama) {
+            currentPaketId = paketId;
+            document.getElementById('modalPaketNama').textContent = paketNama;
+            document.getElementById('kelasModal').style.display = 'block';
+            
+            // Reset checkbox semua kelas
+            document.getElementById('semuaKelasCheckbox').checked = false;
+            semuaKelasStatus = false;
+            
+            // Tampilkan loading
+            document.getElementById('kelasLoading').classList.remove('hidden');
+            document.getElementById('kelasCheckboxList').innerHTML = '';
+            
+            try {
+                // Ambil daftar semua kelas
+                const kelasRes = await fetch('/api/kelas');
+                const semuaKelas = await kelasRes.json();
+                
+                // Ambil data paket untuk mengetahui status akses
+                const paketRes = await fetch('/api/paket-quiz');
+                const pakets = await paketRes.json();
+                const paket = pakets.find(p => p.id === paketId);
+                
+                // Sembunyikan loading
+                document.getElementById('kelasLoading').classList.add('hidden');
+                
+                // Tentukan kelas yang sudah dipilih
+                let selectedKelas = [];
+                let isSemuaKelas = false;
+                
+                if (paket && paket.akses_kelas) {
+                    if (paket.akses_kelas === 'semua') {
+                        isSemuaKelas = true;
+                        document.getElementById('semuaKelasCheckbox').checked = true;
+                        semuaKelasStatus = true;
+                    } else {
+                        selectedKelas = paket.akses_kelas.split(',');
+                    }
+                }
+                
+                // Buat checkbox list
+                let html = '';
+                if (semuaKelas.length === 0) {
+                    html = '<p class="text-gray-500 col-span-3 text-center py-4">Belum ada kelas. Tambahkan siswa terlebih dahulu.</p>';
+                } else {
+                    semuaKelas.sort().forEach(kelas => {
+                        const checked = selectedKelas.includes(kelas) ? 'checked' : '';
+                        const disabled = isSemuaKelas ? 'disabled' : '';
+                        html += `
+                            <label class="kelas-checkbox-item flex items-center space-x-2 p-2 hover:bg-gray-50 rounded border ${isSemuaKelas ? 'opacity-50' : ''}">
+                                <input type="checkbox" value="${kelas}" ${checked} ${disabled} 
+                                       class="kelas-checkbox w-4 h-4 text-indigo-600">
+                                <span class="text-sm">${kelas}</span>
+                            </label>
+                        `;
+                    });
+                }
+                
+                document.getElementById('kelasCheckboxList').innerHTML = html;
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('kelasLoading').classList.add('hidden');
+                document.getElementById('kelasCheckboxList').innerHTML = '<p class="text-red-500 text-center py-4">Gagal memuat data kelas</p>';
+            }
+        }
+
+        function toggleSemuaKelas() {
+            const checkbox = document.getElementById('semuaKelasCheckbox');
+            semuaKelasStatus = checkbox.checked;
+            
+            // Disable/enable checkbox kelas individual
+            document.querySelectorAll('.kelas-checkbox').forEach(cb => {
+                cb.disabled = semuaKelasStatus;
+                if (semuaKelasStatus) {
+                    cb.checked = false;
+                }
+            });
+        }
+
+        function selectAllKelas() {
+            if (semuaKelasStatus) return; // Tidak bisa jika sudah pilih semua kelas
+            document.querySelectorAll('.kelas-checkbox:not(:disabled)').forEach(cb => cb.checked = true);
+        }
+
+        function deselectAllKelas() {
+            if (semuaKelasStatus) return; // Tidak bisa jika sudah pilih semua kelas
+            document.querySelectorAll('.kelas-checkbox:not(:disabled)').forEach(cb => cb.checked = false);
+        }
+
+        async function simpanAturKelas() {
+            if (!currentPaketId) return;
+            
+            const semuaKelas = document.getElementById('semuaKelasCheckbox').checked;
+            let selectedKelas = [];
+            
+            if (!semuaKelas) {
+                selectedKelas = Array.from(document.querySelectorAll('.kelas-checkbox:checked')).map(cb => cb.value);
+            }
+            
+            try {
+                const response = await fetch(`/api/paket/${currentPaketId}/kelas`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        kelas: selectedKelas
+                    })
+                });
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    let message = result.message || '';
+                    
+                    if (semuaKelas) {
+                        message = '✅ Paket akan tampil untuk SEMUA kelas';
+                    } else if (selectedKelas.length > 0) {
+                        message = `✅ Paket akan tampil untuk ${selectedKelas.length} kelas: ${selectedKelas.join(', ')}`;
+                    } else {
+                        message = '⚠️ Paket TIDAK akan tampil untuk kelas manapun (Belum Di-assign)';
+                    }
+                    
+                    alert(message);
+                    tutupModal('kelasModal');
+                    loadPaket(); // Refresh daftar paket
+                } else {
+                    const error = await response.json();
+                    alert('❌ Gagal: ' + (error.error || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('❌ Gagal menyimpan pengaturan');
+            }
+        }
+
+        // ============= FUNGSI TAMBAH PAKET =============
+        document.getElementById('formTambahPaket').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const data = {
+                nama_paket: document.getElementById('namaPaket').value,
+                deskripsi: document.getElementById('deskripsi').value,
+                waktu: document.getElementById('waktu').value
+            };
+            
+            try {
+                const response = await fetch('/api/paket-quiz', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                
+                if (response.ok) {
+                    alert('✅ Paket berhasil ditambahkan! (Status: Belum Di-assign)');
+                    document.getElementById('formTambahPaket').reset();
+                    loadPaket();
+                } else {
+                    const error = await response.json();
+                    alert('❌ Gagal: ' + (error.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal menambah paket');
+            }
+        });
+
+        // ============= FUNGSI EDIT PAKET =============
+        async function editPaket(id) {
+            // Ambil data paket
+            const response = await fetch('/api/paket-quiz');
+            const pakets = await response.json();
+            const paket = pakets.find(p => p.id === id);
+            
+            if (!paket) {
+                alert('Paket tidak ditemukan!');
+                return;
+            }
+            
+            // Tampilkan form edit (pakai prompt sederhana)
+            const namaBaru = prompt('✏️ Edit Nama Paket:', paket.nama_paket);
+            if (!namaBaru) return;
+            
+            const waktuBaru = prompt('⏱️ Edit Waktu (menit):', paket.waktu);
+            if (!waktuBaru) return;
+            
+            const deskripsiBaru = prompt('📝 Edit Deskripsi:', paket.deskripsi || '');
+            if (deskripsiBaru === null) return;
+            
+            try {
+                const response = await fetch(`/api/paket-quiz/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        nama_paket: namaBaru,
+                        deskripsi: deskripsiBaru,
+                        waktu: parseInt(waktuBaru)
+                    })
+                });
+                
+                if (response.ok) {
+                    alert('✅ Paket berhasil diupdate!');
+                    loadPaket();
+                } else {
+                    const error = await response.json();
+                    alert('❌ Gagal: ' + (error.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal mengupdate paket');
+            }
+        }
+
+        // ============= FUNGSI HAPUS PAKET =============
+        async function hapusPaket(id) {
+            if (!confirm('⚠️ Yakin ingin menghapus paket ini?\nSemua soal dalam paket juga akan terhapus!')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/paket-quiz/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    alert('✅ Paket berhasil dihapus!');
+                    loadPaket();
+                } else {
+                    const error = await response.json();
+                    alert('❌ Gagal: ' + (error.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal menghapus paket');
+            }
+        }
+
+        // ============= FUNGSI DUPLIKASI PAKET =============
+        async function duplicatePaket(id) {
+            if (!confirm('📋 Duplikasi paket ini?\nSemua soal akan dicopy ke paket baru.')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/paket-quiz/${id}/duplicate`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert(`✅ Paket berhasil diduplikasi!\nID Paket Baru: ${result.new_id}`);
+                    loadPaket();
+                } else {
+                    alert('❌ Gagal: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('❌ Gagal menduplikasi paket');
+            }
+        }
+
+        // ============= FUNGSI EXPORT NILAI =============
+        function exportNilai(id) {
+            if (confirm('📊 Export nilai ke Excel?')) {
+                window.location.href = `/api/export-nilai/${id}`;
+            }
+        }
+
+        // ============= FUNGSI STATISTIK =============
+        async function showStatistik() {
+            const modal = document.getElementById('statistikModal');
+            const content = document.getElementById('statistikContent');
+            
+            modal.style.display = 'block';
+            content.innerHTML = '<p class="text-center">Memuat data...</p>';
+            
+            try {
+                const response = await fetch('/api/paket-quiz');
+                const pakets = await response.json();
+                
+                let totalPaket = pakets.length;
+                let totalSoal = 0;
+                let paketDenganSoal = 0;
+                let totalWaktu = 0;
+                let paketSemuaKelas = 0;
+                let paketKelasTertentu = 0;
+                let paketBelumAssign = 0;
+                
+                pakets.forEach(p => {
+                    totalSoal += p.jumlah_soal || 0;
+                    totalWaktu += p.waktu;
+                    if (p.jumlah_soal > 0) paketDenganSoal++;
+                    
+                    if (p.akses_kelas === 'semua') {
+                        paketSemuaKelas++;
+                    } else if (p.akses_kelas) {
+                        paketKelasTertentu++;
+                    } else {
+                        paketBelumAssign++;
+                    }
+                });
+                
+                const rataWaktu = totalPaket > 0 ? Math.round(totalWaktu / totalPaket) : 0;
+                
+                content.innerHTML = `
+                    <div class="bg-blue-50 p-4 rounded-lg">
+                        <p class="text-lg font-bold text-blue-800">📊 Statistik Paket Quiz</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Total Paket</p>
+                            <p class="text-2xl font-bold">${totalPaket}</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Total Soal</p>
+                            <p class="text-2xl font-bold">${totalSoal}</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Paket dengan Soal</p>
+                            <p class="text-2xl font-bold">${paketDenganSoal}</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-600">Rata-rata Waktu</p>
+                            <p class="text-2xl font-bold">${rataWaktu} menit</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="bg-green-50 p-3 rounded">
+                            <p class="text-sm text-green-800">🌍 Semua Kelas</p>
+                            <p class="text-2xl font-bold text-green-600">${paketSemuaKelas}</p>
+                        </div>
+                        <div class="bg-indigo-50 p-3 rounded">
+                            <p class="text-sm text-indigo-800">👥 Kelas Tertentu</p>
+                            <p class="text-2xl font-bold text-indigo-600">${paketKelasTertentu}</p>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <p class="text-sm text-gray-800">⏳ Belum Di-assign</p>
+                            <p class="text-2xl font-bold text-gray-600">${paketBelumAssign}</p>
+                        </div>
+                    </div>
+                    <div class="bg-yellow-50 p-3 rounded">
+                        <p class="text-sm text-yellow-800">📌 Paket tanpa soal: ${totalPaket - paketDenganSoal} paket</p>
+                    </div>
+                `;
+            } catch (error) {
+                content.innerHTML = '<p class="text-red-500">Gagal memuat statistik</p>';
+            }
+        }
+
+        // ============= FUNGSI TUTUP MODAL =============
+        function tutupModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        // Tutup modal jika klik di luar
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+
+        // Event listeners untuk filter
+        document.getElementById('searchPaket').addEventListener('input', filterTable);
+        document.getElementById('filterAkses').addEventListener('change', filterTable);
+        document.getElementById('filterStatus').addEventListener('change', filterTable);
+
+        // Load saat halaman dimuat
+        loadPaket();
+    </script>
+</body>
+</html>

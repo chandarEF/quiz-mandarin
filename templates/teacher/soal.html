@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelola Soal - Quiz Mandarin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* ============= MODAL STYLES (KHUSUS SOAL) ============= */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 700px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+
+        /* ============= OPTION ITEM STYLES (KHUSUS SOAL) ============= */
+        .option-item {
+            transition: all 0.3s ease;
+        }
+        .option-item:hover {
+            background-color: #f3f4f6;
+        }
+
+        /* ============= AUDIO PREVIEW (KHUSUS SOAL) ============= */
+        .audio-preview {
+            background-color: #f3f4f6;
+            border-radius: 8px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        /* ============= TAB BUTTON STYLES (KHUSUS SOAL) ============= */
+        .tab-button {
+            transition: all 0.3s ease;
+        }
+        .tab-button.active {
+            background-color: #3b82f6;
+            color: white;
+        }
+
+        /* Override loading spinner dari style.css */
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        /* Override animate-spin dari style.css */
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+
+        /* Definisikan spin untuk loading-spinner */
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold">📝 Kelola Soal</h1>
+            <div class="space-x-2">
+                <button onclick="showTambahSoal()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                    ➕ Tambah Soal
+                </button>
+                <a href="/teacher/paket-quiz" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    ← Kembali ke Paket
+                </a>
+            </div>
+        </div>
+
+        <!-- Info Paket -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <p class="text-sm text-gray-600">Nama Paket</p>
+                    <p class="text-xl font-bold" id="namaPaket">Loading...</p>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-600">Deskripsi</p>
+                    <p class="text-xl font-bold" id="deskripsiPaket">Loading...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter Tipe Soal -->
+        <div class="bg-white rounded-lg shadow p-4 mb-6">
+            <div class="flex flex-wrap gap-2">
+                <button onclick="filterTipeSoal('all')" class="tab-button px-4 py-2 bg-blue-600 text-white rounded-lg" id="filter-all">Semua</button>
+                <button onclick="filterTipeSoal('multiple_choice')" class="tab-button px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300" id="filter-multiple_choice">🔘 Multiple Choice</button>
+                <button onclick="filterTipeSoal('true_false')" class="tab-button px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300" id="filter-true_false">✓✗ True/False</button>
+                <button onclick="filterTipeSoal('multi_select')" class="tab-button px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300" id="filter-multi_select">✅ Multi Select</button>
+                <button onclick="filterTipeSoal('drag_drop')" class="tab-button px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300" id="filter-drag_drop">🖱️ Drag & Drop</button>
+                <button onclick="filterTipeSoal('dropdown')" class="tab-button px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300" id="filter-dropdown">📋 Dropdown</button>
+                <button onclick="filterTipeSoal('reorder')" class="tab-button px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300" id="filter-reorder">🔄 Reorder</button>
+            </div>
+        </div>
+
+        <!-- Daftar Soal -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-bold text-lg">📋 Daftar Soal</h2>
+                <span class="text-sm text-gray-600" id="totalSoal">Total: 0 soal</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="p-3 text-left">No</th>
+                            <th class="p-3 text-left">Tipe</th>
+                            <th class="p-3 text-left">Section</th>
+                            <th class="p-3 text-left">Soal</th>
+                            <th class="p-3 text-left">Audio</th>
+                            <th class="p-3 text-left">Poin</th>
+                            <th class="p-3 text-left">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="daftarSoal">
+                        <tr id="loadingRow">
+                            <td colspan="7" class="p-8 text-center">
+                                <div class="loading-spinner"></div>
+                                <p class="mt-4 text-gray-600">Memuat data soal...</p>
+                                <p class="text-sm text-gray-500 mt-2">Jika loading terlalu lama, periksa koneksi server</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Tambah/Edit Soal -->
+    <div id="soalModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal()">&times;</span>
+            <h2 class="text-2xl font-bold mb-4" id="modalTitle">Tambah Soal Baru</h2>
+            <form id="formSoal" class="space-y-4">
+                <input type="hidden" id="soalId" value="">
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-gray-700 mb-2">Nomor Soal</label>
+                        <input type="number" id="nomorSoal" required min="1"
+                               class="w-full p-2 border rounded-lg">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-gray-700 mb-2">Poin</label>
+                        <input type="number" id="poinSoal" required min="1" value="10"
+                               class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-gray-700 mb-2">Tipe Soal</label>
+                    <select id="tipeSoal" required class="w-full p-2 border rounded-lg" onchange="ubahTipeSoal()">
+                        <option value="multiple_choice">🔘 Multiple Choice</option>
+                        <option value="true_false">✓✗ True or False</option>
+                        <option value="multi_select">✅ Multi Select</option>
+                        <option value="drag_drop">🖱️ Drag and Drop</option>
+                        <option value="dropdown">📋 Dropdown</option>
+                        <option value="reorder">🔄 Reorder Word</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-gray-700 mb-2">Section</label>
+                    <select id="sectionSoal" required class="w-full p-2 border rounded-lg" onchange="toggleAudioUpload()">
+                        <option value="Listening">🎧 Listening</option>
+                        <option value="Reading">📖 Reading</option>
+                        <option value="Writing">✍️ Writing</option>
+                    </select>
+                </div>
+                
+                <!-- Bagian Upload Audio -->
+                <div id="audioUploadSection" class="hidden">
+                    <label class="block text-gray-700 mb-2">File Audio (MP3)</label>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
+                        <input type="file" id="audioFile" accept="audio/mp3,audio/mpeg" class="hidden">
+                        <button type="button" onclick="document.getElementById('audioFile').click()" 
+                                class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600">
+                            📁 Pilih File Audio
+                        </button>
+                        <p class="text-sm text-gray-500 mt-2" id="audioFileName">Belum ada file dipilih</p>
+                        <div id="audioPreview" class="hidden mt-3">
+                            <audio controls class="w-full">
+                                <source src="" type="audio/mpeg">
+                            </audio>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Bagian Upload Gambar -->
+                <div id="imageUploadSection">
+                    <label class="block text-gray-700 mb-2">File Gambar (Opsional)</label>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
+                        <input type="file" id="imageFile" accept="image/*" class="hidden">
+                        <button type="button" onclick="document.getElementById('imageFile').click()" 
+                                class="bg-purple-500 text-white px-4 py-2 rounded-lg hover:bg-purple-600">
+                            🖼️ Pilih File Gambar
+                        </button>
+                        <p class="text-sm text-gray-500 mt-2" id="imageFileName">Belum ada file dipilih</p>
+                        <div id="imagePreview" class="hidden mt-3">
+                            <img src="" alt="Preview" class="max-h-40 mx-auto border rounded">
+                        </div>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-gray-700 mb-2">Teks Soal</label>
+                    <textarea id="teksSoal" required rows="3"
+                              class="w-full p-2 border rounded-lg"></textarea>
+                </div>
+                
+                <!-- Container untuk input sesuai tipe soal -->
+                <div id="tipeSoalContainer"></div>
+                
+                <!-- Container untuk jawaban (berbeda tiap tipe) -->
+                <div id="jawabanContainer"></div>
+                
+                <div class="flex justify-end space-x-2">
+                    <button type="button" onclick="tutupModal()" class="bg-gray-500 text-white px-4 py-2 rounded">
+                        Batal
+                    </button>
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">
+                        Simpan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Ambil paket_id dari URL
+        const pathParts = window.location.pathname.split('/');
+        const paketId = pathParts[pathParts.length - 1];
+        
+        // Variabel global
+        let audioFile = null;
+        let imageFile = null;
+        let audioUrl = null;
+        let imageUrl = null;
+        let allSoals = [];
+        let currentFilter = 'all';
+        let loadingTimeout;
+        
+        // Load data paket dan soal
+        async function loadData() {
+            showLoading(true);
+            
+            try {
+                // Load info paket dengan timeout
+                const paketPromise = fetch('/api/paket-quiz');
+                const timeoutPromise = new Promise((_, reject) => 
+                    setTimeout(() => reject(new Error('Timeout')), 5000)
+                );
+                
+                const paketRes = await Promise.race([paketPromise, timeoutPromise]);
+                const pakets = await paketRes.json();
+                const paket = pakets.find(p => p.id == paketId);
+                
+                if (paket) {
+                    document.getElementById('namaPaket').textContent = paket.nama_paket;
+                    document.getElementById('deskripsiPaket').textContent = paket.deskripsi || '-';
+                }
+                
+                // Load soal
+                await loadSoal();
+                
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Gagal memuat data. Periksa koneksi server.');
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        // Tampilkan/sembunyikan loading
+        function showLoading(show) {
+            const loadingRow = document.getElementById('loadingRow');
+            const daftarSoal = document.getElementById('daftarSoal');
+            
+            if (show) {
+                if (loadingRow) loadingRow.style.display = '';
+                if (daftarSoal) daftarSoal.innerHTML = '';
+            } else {
+                if (loadingRow) loadingRow.style.display = 'none';
+            }
+        }
+        
+        // Tampilkan error
+        function showError(message) {
+            document.getElementById('daftarSoal').innerHTML = `
+                <tr>
+                    <td colspan="7" class="p-8 text-center">
+                        <div class="bg-red-50 rounded-lg p-6">
+                            <span class="text-4xl block mb-3">❌</span>
+                            <p class="text-red-600 mb-2">${message}</p>
+                            <button onclick="loadData()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
+                                🔄 Coba Lagi
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }
+        
+        // Load daftar soal
+        async function loadSoal() {
+            try {
+                // Gunakan AbortController untuk timeout
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 8000);
+                
+                const response = await fetch(`/api/paket-quiz/${paketId}/soal`, {
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                allSoals = await response.json();
+                
+                document.getElementById('totalSoal').textContent = `Total: ${allSoals.length} soal`;
+                displaySoal(allSoals);
+                
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    showError('Request timeout. Server terlalu lambat.');
+                } else {
+                    console.error('Error:', error);
+                    showError('Gagal memuat soal. ' + error.message);
+                }
+            }
+        }
+        
+        // Display soal dengan filter
+        function displaySoal(soals) {
+            let filtered = soals;
+            if (currentFilter !== 'all') {
+                filtered = soals.filter(s => s.tipe_soal === currentFilter);
+            }
+            
+            let html = '';
+            if (filtered.length === 0) {
+                html = '<tr><td colspan="7" class="p-4 text-center text-gray-500">Tidak ada soal</td></tr>';
+            } else {
+                filtered.sort((a, b) => a.number - b.number).forEach((s, index) => {
+                    const tipeIcon = {
+                        'multiple_choice': '🔘',
+                        'true_false': '✓✗',
+                        'multi_select': '✅',
+                        'drag_drop': '🖱️',
+                        'dropdown': '📋',
+                        'reorder': '🔄'
+                    }[s.tipe_soal] || '📝';
+                    
+                    const audioIcon = s.audio_url ? '🔊' : '❌';
+                    
+                    html += `
+                        <tr class="border-t hover:bg-gray-50">
+                            <td class="p-3">${s.number}</td>
+                            <td class="p-3">${tipeIcon} ${formatTipeSoal(s.tipe_soal)}</td>
+                            <td class="p-3">${s.section}</td>
+                            <td class="p-3">${s.question.substring(0, 50)}${s.question.length > 50 ? '...' : ''}</td>
+                            <td class="p-3 text-center">${audioIcon}</td>
+                            <td class="p-3">${s.points}</td>
+                            <td class="p-3">
+                                <button onclick="editSoal(${s.id})" class="text-blue-600 mr-2 hover:text-blue-800" title="Edit">
+                                    ✏️
+                                </button>
+                                <button onclick="hapusSoal(${s.id})" class="text-red-600 hover:text-red-800" title="Hapus">
+                                    🗑️
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+            document.getElementById('daftarSoal').innerHTML = html;
+        }
+        
+        // Format tipe soal untuk tampilan
+        function formatTipeSoal(tipe) {
+            const format = {
+                'multiple_choice': 'Multiple Choice',
+                'true_false': 'True/False',
+                'multi_select': 'Multi Select',
+                'drag_drop': 'Drag & Drop',
+                'dropdown': 'Dropdown',
+                'reorder': 'Reorder'
+            };
+            return format[tipe] || tipe;
+        }
+        
+        // Filter tipe soal
+        function filterTipeSoal(tipe) {
+            currentFilter = tipe;
+            
+            // Update tombol aktif
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('bg-blue-600', 'text-white');
+                btn.classList.add('bg-gray-200');
+            });
+            
+            const activeBtn = document.getElementById(`filter-${tipe}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-gray-200');
+                activeBtn.classList.add('bg-blue-600', 'text-white');
+            }
+            
+            displaySoal(allSoals);
+        }
+        
+        // Handle perubahan tipe soal
+        function ubahTipeSoal() {
+            const tipe = document.getElementById('tipeSoal').value;
+            const container = document.getElementById('tipeSoalContainer');
+            const jawabanContainer = document.getElementById('jawabanContainer');
+            
+            let html = '';
+            let jawabanHtml = '';
+            
+            switch(tipe) {
+                case 'multiple_choice':
+                    html = generateMultipleChoiceInput();
+                    jawabanHtml = `
+                        <div>
+                            <label class="block text-gray-700 mb-2">Jawaban Benar</label>
+                            <select id="jawabanMultiple" class="w-full p-2 border rounded-lg">
+                                ${generateOptionLetters(4)}
+                            </select>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'true_false':
+                    html = '';
+                    jawabanHtml = `
+                        <div>
+                            <label class="block text-gray-700 mb-2">Jawaban Benar</label>
+                            <select id="jawabanTF" class="w-full p-2 border rounded-lg">
+                                <option value="true">✓ Benar</option>
+                                <option value="false">✗ Salah</option>
+                            </select>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'multi_select':
+                    html = generateMultiSelectInput();
+                    jawabanHtml = `
+                        <div>
+                            <label class="block text-gray-700 mb-2">Jawaban Benar (centang semua yang benar)</label>
+                            <div id="multiSelectJawaban" class="space-y-2"></div>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'drag_drop':
+                    html = generateDragDropInput();
+                    jawabanHtml = `
+                        <div>
+                            <label class="block text-gray-700 mb-2">Pasangan yang benar (format JSON)</label>
+                            <textarea id="jawabanDragDrop" rows="3" class="w-full p-2 border rounded-lg font-mono text-sm"
+                                placeholder='{"item1":"zone1","item2":"zone2"}'>{"item1":"zone1","item2":"zone2"}</textarea>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'dropdown':
+                    html = generateDropdownInput();
+                    jawabanHtml = `
+                        <div>
+                            <label class="block text-gray-700 mb-2">Jawaban Benar (index)</label>
+                            <select id="jawabanDropdown" class="w-full p-2 border rounded-lg"></select>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'reorder':
+                    html = generateReorderInput();
+                    jawabanHtml = `
+                        <div>
+                            <label class="block text-gray-700 mb-2">Urutan Benar (pisahkan dengan koma)</label>
+                            <input type="text" id="jawabanReorder" class="w-full p-2 border rounded-lg" 
+                                   placeholder="Contoh: 2,1,3,4">
+                        </div>
+                    `;
+                    break;
+            }
+            
+            container.innerHTML = html;
+            jawabanContainer.innerHTML = jawabanHtml;
+            
+            // Update dependensi jika diperlukan
+            if (tipe === 'dropdown') {
+                updateDropdownJawaban();
+            } else if (tipe === 'multi_select') {
+                updateMultiSelectJawaban();
+            }
+        }
+        
+        function generateOptionLetters(count) {
+            let options = '';
+            for (let i = 0; i < count; i++) {
+                const letter = String.fromCharCode(65 + i);
+                options += `<option value="${i}">${letter}</option>`;
+            }
+            return options;
+        }
+        
+        function generateMultipleChoiceInput() {
+            let html = '<div class="space-y-3"><label class="block text-gray-700 mb-2">Pilihan Jawaban</label>';
+            for (let i = 0; i < 4; i++) {
+                const letter = String.fromCharCode(65 + i);
+                html += `
+                    <div class="flex items-center space-x-2">
+                        <span class="w-6 font-bold">${letter}.</span>
+                        <input type="text" id="mcOpt${i}" placeholder="Pilihan ${letter}" 
+                               class="flex-1 p-2 border rounded-lg" required>
+                    </div>
+                `;
+            }
+            html += '<button type="button" onclick="tambahOptionMC()" class="text-blue-600 text-sm mt-2">+ Tambah Pilihan</button></div>';
+            return html;
+        }
+        
+        function generateMultiSelectInput() {
+            let html = '<div class="space-y-3"><label class="block text-gray-700 mb-2">Pilihan Jawaban</label>';
+            for (let i = 0; i < 4; i++) {
+                const letter = String.fromCharCode(65 + i);
+                html += `
+                    <div class="flex items-center space-x-2">
+                        <span class="w-6 font-bold">${letter}.</span>
+                        <input type="text" id="msOpt${i}" placeholder="Pilihan ${letter}" 
+                               class="flex-1 p-2 border rounded-lg" required>
+                    </div>
+                `;
+            }
+            html += '<button type="button" onclick="tambahOptionMS()" class="text-blue-600 text-sm mt-2">+ Tambah Pilihan</button></div>';
+            return html;
+        }
+        
+        function generateDragDropInput() {
+            return `
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-gray-700 mb-2">Items (yang akan di-drag)</label>
+                        <div id="dragItems" class="space-y-2">
+                            <div class="flex items-center space-x-2">
+                                <span class="w-6">1.</span>
+                                <input type="text" id="dragItem1" placeholder="Item 1" class="flex-1 p-2 border rounded-lg" required>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="w-6">2.</span>
+                                <input type="text" id="dragItem2" placeholder="Item 2" class="flex-1 p-2 border rounded-lg" required>
+                            </div>
+                        </div>
+                        <button type="button" onclick="tambahDragItem()" class="text-blue-600 text-sm mt-2">+ Tambah Item</button>
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 mb-2">Drop Zones (tempat menjatuhkan)</label>
+                        <div id="dropZones" class="space-y-2">
+                            <div class="flex items-center space-x-2">
+                                <span class="w-6">1.</span>
+                                <input type="text" id="dropZone1" placeholder="Zone 1" class="flex-1 p-2 border rounded-lg" required>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="w-6">2.</span>
+                                <input type="text" id="dropZone2" placeholder="Zone 2" class="flex-1 p-2 border rounded-lg" required>
+                            </div>
+                        </div>
+                        <button type="button" onclick="tambahDropZone()" class="text-blue-600 text-sm mt-2">+ Tambah Zone</button>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function generateDropdownInput() {
+            return `
+                <div>
+                    <label class="block text-gray-700 mb-2">Pilihan Dropdown</label>
+                    <div id="dropdownOptions" class="space-y-2">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-6">1.</span>
+                            <input type="text" id="ddOpt1" placeholder="Pilihan 1" class="flex-1 p-2 border rounded-lg" required>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="w-6">2.</span>
+                            <input type="text" id="ddOpt2" placeholder="Pilihan 2" class="flex-1 p-2 border rounded-lg" required>
+                        </div>
+                    </div>
+                    <button type="button" onclick="tambahOptionDD()" class="text-blue-600 text-sm mt-2">+ Tambah Pilihan</button>
+                </div>
+            `;
+        }
+        
+        function generateReorderInput() {
+            return `
+                <div>
+                    <label class="block text-gray-700 mb-2">Kata-kata (pisahkan dengan koma)</label>
+                    <input type="text" id="reorderWords" class="w-full p-2 border rounded-lg" 
+                           placeholder="Contoh: saya, makan, nasi" required>
+                </div>
+            `;
+        }
+        
+        // Fungsi untuk menambah opsi
+        window.tambahOptionMC = function() {
+            const container = document.getElementById('tipeSoalContainer');
+            const count = container.querySelectorAll('input[id^="mcOpt"]').length;
+            const letter = String.fromCharCode(65 + count);
+            const newInput = document.createElement('div');
+            newInput.className = 'flex items-center space-x-2 mt-2';
+            newInput.innerHTML = `
+                <span class="w-6 font-bold">${letter}.</span>
+                <input type="text" id="mcOpt${count}" placeholder="Pilihan ${letter}" class="flex-1 p-2 border rounded-lg">
+                <button type="button" onclick="this.parentElement.remove()" class="text-red-600">✖</button>
+            `;
+            container.querySelector('.space-y-3').appendChild(newInput);
+            updateJawabanMultiple();
+        };
+        
+        window.tambahOptionMS = function() {
+            const container = document.getElementById('tipeSoalContainer');
+            const count = container.querySelectorAll('input[id^="msOpt"]').length;
+            const letter = String.fromCharCode(65 + count);
+            const newInput = document.createElement('div');
+            newInput.className = 'flex items-center space-x-2 mt-2';
+            newInput.innerHTML = `
+                <span class="w-6 font-bold">${letter}.</span>
+                <input type="text" id="msOpt${count}" placeholder="Pilihan ${letter}" class="flex-1 p-2 border rounded-lg">
+                <button type="button" onclick="this.parentElement.remove()" class="text-red-600">✖</button>
+            `;
+            container.querySelector('.space-y-3').appendChild(newInput);
+            updateMultiSelectJawaban();
+        };
+        
+        window.tambahDragItem = function() {
+            const container = document.getElementById('dragItems');
+            const count = container.children.length + 1;
+            const newItem = document.createElement('div');
+            newItem.className = 'flex items-center space-x-2 mt-2';
+            newItem.innerHTML = `
+                <span class="w-6">${count}.</span>
+                <input type="text" id="dragItem${count}" placeholder="Item ${count}" class="flex-1 p-2 border rounded-lg">
+                <button type="button" onclick="this.parentElement.remove()" class="text-red-600">✖</button>
+            `;
+            container.appendChild(newItem);
+        };
+        
+        window.tambahDropZone = function() {
+            const container = document.getElementById('dropZones');
+            const count = container.children.length + 1;
+            const newZone = document.createElement('div');
+            newZone.className = 'flex items-center space-x-2 mt-2';
+            newZone.innerHTML = `
+                <span class="w-6">${count}.</span>
+                <input type="text" id="dropZone${count}" placeholder="Zone ${count}" class="flex-1 p-2 border rounded-lg">
+                <button type="button" onclick="this.parentElement.remove()" class="text-red-600">✖</button>
+            `;
+            container.appendChild(newZone);
+        };
+        
+        window.tambahOptionDD = function() {
+            const container = document.getElementById('dropdownOptions');
+            const count = container.children.length + 1;
+            const newOption = document.createElement('div');
+            newOption.className = 'flex items-center space-x-2 mt-2';
+            newOption.innerHTML = `
+                <span class="w-6">${count}.</span>
+                <input type="text" id="ddOpt${count}" placeholder="Pilihan ${count}" class="flex-1 p-2 border rounded-lg">
+                <button type="button" onclick="this.parentElement.remove()" class="text-red-600">✖</button>
+            `;
+            container.appendChild(newOption);
+            updateDropdownJawaban();
+        };
+        
+        function updateJawabanMultiple() {
+            const select = document.getElementById('jawabanMultiple');
+            if (!select) return;
+            
+            const count = document.querySelectorAll('input[id^="mcOpt"]').length;
+            select.innerHTML = generateOptionLetters(count);
+        }
+        
+        function updateDropdownJawaban() {
+            const container = document.getElementById('jawabanDropdown');
+            if (!container) return;
+            
+            let options = '';
+            const inputs = document.querySelectorAll('input[id^="ddOpt"]');
+            inputs.forEach((input, index) => {
+                if (input.value) {
+                    options += `<option value="${index}">${index}. ${input.value}</option>`;
+                }
+            });
+            container.innerHTML = options;
+        }
+        
+        function updateMultiSelectJawaban() {
+            const container = document.getElementById('multiSelectJawaban');
+            if (!container) return;
+            
+            let html = '';
+            const inputs = document.querySelectorAll('input[id^="msOpt"]');
+            inputs.forEach((input, index) => {
+                if (input.value) {
+                    const letter = String.fromCharCode(65 + index);
+                    html += `
+                        <div class="flex items-center">
+                            <input type="checkbox" id="msJawaban${index}" value="${index}" class="mr-2">
+                            <label for="msJawaban${index}">${letter}. ${input.value}</label>
+                        </div>
+                    `;
+                }
+            });
+            container.innerHTML = html;
+        }
+        
+        // Toggle audio upload
+        function toggleAudioUpload() {
+            const section = document.getElementById('sectionSoal').value;
+            const audioSection = document.getElementById('audioUploadSection');
+            
+            if (section === 'Listening') {
+                audioSection.classList.remove('hidden');
+            } else {
+                audioSection.classList.add('hidden');
+                audioFile = null;
+                document.getElementById('audioFileName').textContent = 'Belum ada file dipilih';
+                document.getElementById('audioPreview').classList.add('hidden');
+            }
+        }
+        
+        // Handle file audio
+        document.getElementById('audioFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                audioFile = file;
+                document.getElementById('audioFileName').textContent = file.name;
+                const audioPreview = document.getElementById('audioPreview');
+                const audioPlayer = audioPreview.querySelector('audio');
+                const url = URL.createObjectURL(file);
+                audioPlayer.src = url;
+                audioPreview.classList.remove('hidden');
+            }
+        });
+        
+        // Handle file gambar
+        document.getElementById('imageFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                imageFile = file;
+                document.getElementById('imageFileName').textContent = file.name;
+                const imagePreview = document.getElementById('imagePreview');
+                const img = imagePreview.querySelector('img');
+                const url = URL.createObjectURL(file);
+                img.src = url;
+                imagePreview.classList.remove('hidden');
+            }
+        });
+        
+        // Show modal tambah soal
+        function showTambahSoal() {
+            document.getElementById('modalTitle').textContent = 'Tambah Soal Baru';
+            document.getElementById('soalId').value = '';
+            document.getElementById('nomorSoal').value = '';
+            document.getElementById('tipeSoal').value = 'multiple_choice';
+            document.getElementById('sectionSoal').value = 'Listening';
+            document.getElementById('teksSoal').value = '';
+            document.getElementById('poinSoal').value = '10';
+            
+            // Reset file
+            audioFile = null;
+            imageFile = null;
+            document.getElementById('audioFileName').textContent = 'Belum ada file dipilih';
+            document.getElementById('audioPreview').classList.add('hidden');
+            document.getElementById('imageFileName').textContent = 'Belum ada file dipilih';
+            document.getElementById('imagePreview').classList.add('hidden');
+            
+            toggleAudioUpload();
+            ubahTipeSoal();
+            
+            document.getElementById('soalModal').style.display = 'block';
+        }
+        
+        // Submit form
+        document.getElementById('formSoal').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const tipe = document.getElementById('tipeSoal').value;
+            let options = [];
+            let correctAnswer = null;
+            
+            // Kumpulkan data sesuai tipe
+            try {
+                switch(tipe) {
+                    case 'multiple_choice':
+                        const mcInputs = document.querySelectorAll('input[id^="mcOpt"]');
+                        mcInputs.forEach(input => {
+                            if (input.value) options.push(input.value);
+                        });
+                        correctAnswer = parseInt(document.getElementById('jawabanMultiple').value);
+                        break;
+                        
+                    case 'true_false':
+                        correctAnswer = document.getElementById('jawabanTF').value === 'true';
+                        break;
+                        
+                    case 'multi_select':
+                        const msInputs = document.querySelectorAll('input[id^="msOpt"]');
+                        msInputs.forEach(input => {
+                            if (input.value) options.push(input.value);
+                        });
+                        const checked = [];
+                        document.querySelectorAll('#multiSelectJawaban input:checked').forEach(cb => {
+                            checked.push(parseInt(cb.value));
+                        });
+                        correctAnswer = checked;
+                        break;
+                        
+                    case 'drag_drop':
+                        const dragItems = [];
+                        document.querySelectorAll('input[id^="dragItem"]').forEach(input => {
+                            if (input.value) dragItems.push(input.value);
+                        });
+                        
+                        const dropZones = [];
+                        document.querySelectorAll('input[id^="dropZone"]').forEach(input => {
+                            if (input.value) dropZones.push(input.value);
+                        });
+                        
+                        options = { items: dragItems, zones: dropZones };
+                        try {
+                            correctAnswer = JSON.parse(document.getElementById('jawabanDragDrop').value);
+                        } catch {
+                            alert('Format JSON tidak valid');
+                            return;
+                        }
+                        break;
+                        
+                    case 'dropdown':
+                        const ddInputs = document.querySelectorAll('input[id^="ddOpt"]');
+                        ddInputs.forEach(input => {
+                            if (input.value) options.push(input.value);
+                        });
+                        correctAnswer = parseInt(document.getElementById('jawabanDropdown').value);
+                        break;
+                        
+                    case 'reorder':
+                        const words = document.getElementById('reorderWords').value.split(',').map(w => w.trim());
+                        options = words;
+                        const orderStr = document.getElementById('jawabanReorder').value;
+                        correctAnswer = orderStr.split(',').map(n => parseInt(n.trim()) - 1);
+                        break;
+                }
+            } catch (error) {
+                alert('Error mengumpulkan data: ' + error.message);
+                return;
+            }
+            
+            // Upload audio jika ada
+            if (audioFile) {
+                const formData = new FormData();
+                formData.append('audio', audioFile);
+                try {
+                    const uploadResponse = await fetch('/api/upload-audio', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    if (uploadResponse.ok) {
+                        const result = await uploadResponse.json();
+                        audioUrl = result.url;
+                    }
+                } catch (error) {
+                    console.error('Error uploading audio:', error);
+                }
+            }
+            
+            // Upload gambar jika ada
+            if (imageFile) {
+                const formData = new FormData();
+                formData.append('image', imageFile);
+                try {
+                    const uploadResponse = await fetch('/api/upload-image', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    if (uploadResponse.ok) {
+                        const result = await uploadResponse.json();
+                        imageUrl = result.url;
+                    }
+                } catch (error) {
+                    console.error('Error uploading image:', error);
+                }
+            }
+            
+            const data = {
+                number: parseInt(document.getElementById('nomorSoal').value),
+                tipe_soal: tipe,
+                section: document.getElementById('sectionSoal').value,
+                question: document.getElementById('teksSoal').value,
+                options: options,
+                correct_answer: correctAnswer,
+                points: parseInt(document.getElementById('poinSoal').value),
+                audio_url: audioUrl,
+                image_url: imageUrl,
+                explanation: ''
+            };
+            
+            try {
+                const response = await fetch(`/api/paket-quiz/${paketId}/soal`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                
+                if (response.ok) {
+                    alert('✅ Soal berhasil disimpan!');
+                    tutupModal();
+                    loadData(); // Reload data
+                } else {
+                    const error = await response.json();
+                    alert('❌ Gagal: ' + (error.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal menyimpan soal: ' + error.message);
+            }
+        });
+        
+        // Edit soal
+        async function editSoal(soalId) {
+            alert('⚠️ Fitur edit akan segera hadir!');
+        }
+        
+        // Hapus soal
+        async function hapusSoal(soalId) {
+            if (!confirm('Yakin ingin menghapus soal ini?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/questions/${soalId}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    alert('✅ Soal berhasil dihapus!');
+                    loadData(); // Reload data
+                } else {
+                    alert('❌ Gagal menghapus soal');
+                }
+            } catch (error) {
+                alert('❌ Gagal menghapus soal: ' + error.message);
+            }
+        }
+        
+        // Tutup modal
+        function tutupModal() {
+            document.getElementById('soalModal').style.display = 'none';
+        }
+        
+        // Tutup modal jika klik di luar
+        window.onclick = function(event) {
+            const modal = document.getElementById('soalModal');
+            if (event.target == modal) {
+                modal.style.display = 'none';
+            }
+        }
+        
+        // Load data saat halaman dimuat
+        document.addEventListener('DOMContentLoaded', loadData);
+    </script>
+</body>
+</html>

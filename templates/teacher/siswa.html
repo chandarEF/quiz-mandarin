@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelola Siswa - Quiz Mandarin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- TAMBAHKAN LINK KE CSS EKSTERNAL -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- CSS KHUSUS HALAMAN INI (YANG TIDAK ADA DI FILE EKSTERNAL) -->
+    <style>
+        /* ============= MODAL STYLES (KHUSUS SISWA) ============= */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 10% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+
+        /* ============= PASSWORD TOGGLE ============= */
+        .password-toggle {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        /* ============= PROGRESS BAR ============= */
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+
+        /* ============= KELAS BADGE ============= */
+        .kelas-badge {
+            @apply inline-block px-2 py-1 rounded-full text-xs font-bold mr-1 mb-1;
+        }
+
+        /* ============= BUTTON AKSI ============= */
+        .btn-aksi {
+            @apply px-2 py-1 rounded text-sm transition;
+        }
+
+        /* Override animate-spin dari style.css */
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header (DENGAN TOMBOL KELOLA KELAS) -->
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold">👥 Kelola Siswa</h1>
+            <div class="space-x-2 flex flex-wrap gap-2 justify-end">
+                <button onclick="showKelolaKelasModal()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
+                    🏫 Kelola Kelas
+                </button>
+                <button onclick="exportSiswa()" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">
+                    📤 Export Excel
+                </button>
+                <button onclick="showImportModal()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                    📥 Import Siswa
+                </button>
+                <a href="/api/download-template-siswa" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    📋 Download Template
+                </a>
+                <button onclick="showStatistik()" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700">
+                    📊 Statistik
+                </button>
+                <a href="/teacher/dashboard" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    ← Kembali
+                </a>
+            </div>
+        </div>
+
+        <!-- Form Tambah Siswa -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="font-bold text-lg mb-4">➕ Tambah Siswa Baru</h2>
+            <form id="formTambahSiswa" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-gray-700 mb-2">Nama Lengkap</label>
+                    <input type="text" id="namaSiswa" required
+                           class="w-full p-2 border rounded-lg focus:outline-none focus:border-blue-500"
+                           placeholder="Contoh: Budi Santoso">
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-2">Kelas</label>
+                    <input type="text" id="kelasSiswa" required
+                           class="w-full p-2 border rounded-lg focus:outline-none focus:border-blue-500"
+                           placeholder="Contoh: X-A, XII IPA 1, 10A, dll">
+                </div>
+                <div class="flex items-end">
+                    <button type="submit" class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 w-full">
+                        ➕ Tambah
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Search dan Filter -->
+        <div class="bg-white rounded-lg shadow p-4 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="md:col-span-2">
+                    <label class="block text-gray-700 mb-1 text-sm">🔍 Cari Siswa</label>
+                    <input type="text" id="searchSiswa" placeholder="Nama atau NIS..." 
+                           class="w-full p-2 border rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-1 text-sm">📚 Filter Kelas</label>
+                    <select id="filterKelas" class="w-full p-2 border rounded-lg text-sm">
+                        <option value="">Semua Kelas</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-1 text-sm">📊 Filter Status</label>
+                    <select id="filterStatus" class="w-full p-2 border rounded-lg text-sm">
+                        <option value="all">Semua Status</option>
+                        <option value="active">Aktif</option>
+                        <option value="inactive">Nonaktif</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex justify-end mt-2 space-x-2">
+                <button onclick="exportFilteredSiswa()" class="bg-indigo-500 text-white px-4 py-1 rounded text-sm hover:bg-indigo-600">
+                    📤 Export Hasil Filter
+                </button>
+                <button onclick="resetFilter()" class="bg-gray-500 text-white px-4 py-1 rounded text-sm hover:bg-gray-600">
+                    ↻ Reset Filter
+                </button>
+            </div>
+        </div>
+
+        <!-- Info Ringkasan -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-blue-50 rounded-lg shadow p-4">
+                <p class="text-sm text-blue-800">Total Siswa</p>
+                <p class="text-2xl font-bold text-blue-600" id="totalSiswa">0</p>
+            </div>
+            <div class="bg-green-50 rounded-lg shadow p-4">
+                <p class="text-sm text-green-800">Siswa Aktif</p>
+                <p class="text-2xl font-bold text-green-600" id="siswaAktif">0</p>
+            </div>
+            <div class="bg-red-50 rounded-lg shadow p-4">
+                <p class="text-sm text-red-800">Siswa Nonaktif</p>
+                <p class="text-2xl font-bold text-red-600" id="siswaNonaktif">0</p>
+            </div>
+            <div class="bg-purple-50 rounded-lg shadow p-4">
+                <p class="text-sm text-purple-800">Total Kelas</p>
+                <p class="text-2xl font-bold text-purple-600" id="totalKelas">0</p>
+            </div>
+        </div>
+
+        <!-- Daftar Siswa -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-bold text-lg">📋 Daftar Siswa</h2>
+                <span class="text-sm text-gray-600" id="jumlahTampil">Menampilkan semua siswa</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="p-3 text-left">No</th>
+                            <th class="p-3 text-left">NIS</th>
+                            <th class="p-3 text-left">Nama</th>
+                            <th class="p-3 text-left">Kelas</th>
+                            <th class="p-3 text-left">Password</th>
+                            <th class="p-3 text-left">Status</th>
+                            <th class="p-3 text-left">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="daftarSiswa">
+                        <tr>
+                            <td colspan="7" class="p-4 text-center text-gray-500">
+                                <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+                                <p class="mt-2">Memuat data...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL KELOLA KELAS (BARU) -->
+    <div id="kelolaKelasModal" class="modal">
+        <div class="modal-content max-w-2xl">
+            <span class="close" onclick="tutupModal('kelolaKelasModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">🏫 Kelola Kelas</h2>
+            
+            <div class="mb-6">
+                <h3 class="font-bold text-lg mb-2">Daftar Kelas</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="p-2 text-left">Kelas</th>
+                                <th class="p-2 text-left">Jumlah Siswa</th>
+                                <th class="p-2 text-left">Aktif</th>
+                                <th class="p-2 text-left">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="daftarKelas">
+                            <tr>
+                                <td colspan="4" class="p-4 text-center text-gray-500">
+                                    <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+                                    <p class="mt-2">Memuat data...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div class="border-t pt-4">
+                <h3 class="font-bold text-lg mb-2">✏️ Ubah Nama Kelas</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-1">Kelas Saat Ini</label>
+                        <select id="ubahKelasLama" class="w-full p-2 border rounded">
+                            <option value="">Pilih Kelas</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-1">Nama Kelas Baru</label>
+                        <input type="text" id="ubahKelasBaru" class="w-full p-2 border rounded" placeholder="Contoh: X-A">
+                    </div>
+                </div>
+                <button onclick="ubahNamaKelas()" class="mt-3 bg-yellow-600 text-white px-4 py-2 rounded hover:bg-yellow-700">
+                    ✏️ Ubah Nama Kelas
+                </button>
+            </div>
+            
+            <div class="border-t pt-4 mt-4">
+                <h3 class="font-bold text-lg mb-2">🔄 Pindahkan Semua Siswa</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-1">Dari Kelas</label>
+                        <select id="pindahDariKelas" class="w-full p-2 border rounded"></select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-1">Ke Kelas</label>
+                        <select id="pindahKeKelas" class="w-full p-2 border rounded"></select>
+                    </div>
+                </div>
+                <button onclick="pindahkanSemuaSiswa()" class="mt-3 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    🔄 Pindahkan Semua Siswa
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL IMPORT SISWA -->
+    <div id="importModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal('importModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">📥 Import Data Siswa</h2>
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 mb-2">Pilih File Excel/CSV</label>
+                <input type="file" id="fileImport" accept=".xlsx,.xls,.csv" 
+                       class="w-full p-2 border rounded-lg">
+                <p class="text-sm text-gray-500 mt-1">
+                    Format: NIS (opsional), Nama (wajib), Kelas (wajib), Password (opsional)
+                </p>
+                <p class="text-sm text-blue-500 mt-1">
+                    <a href="/api/download-template-siswa" class="hover:underline">Download template</a> untuk contoh format.
+                </p>
+            </div>
+            
+            <div class="flex justify-end space-x-2">
+                <button onclick="tutupModal('importModal')" class="bg-gray-500 text-white px-4 py-2 rounded">
+                    Batal
+                </button>
+                <button onclick="importSiswa()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                    Import
+                </button>
+            </div>
+            
+            <!-- Progress Bar -->
+            <div id="importProgress" class="hidden mt-4">
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div class="bg-green-600 h-2.5 rounded-full progress-bar" style="width: 0%" id="progressBar"></div>
+                </div>
+                <p class="text-sm text-gray-600 mt-2" id="progressText">Memproses...</p>
+            </div>
+            
+            <!-- Hasil Import -->
+            <div id="importResult" class="hidden mt-4"></div>
+        </div>
+    </div>
+
+    <!-- Modal Reset Password -->
+    <div id="resetModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal('resetModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">🔑 Reset Password</h2>
+            <div id="resetContent" class="text-center">
+                <p class="mb-4">Password baru telah dibuat:</p>
+                <div class="bg-gray-100 p-4 rounded-lg mb-4">
+                    <p class="text-2xl font-mono font-bold" id="newPassword">********</p>
+                </div>
+                <button onclick="copyPassword()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 mb-2">
+                    📋 Copy Password
+                </button>
+                <p class="text-sm text-gray-500 mt-2">Catat password ini untuk diberikan kepada siswa</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Statistik -->
+    <div id="statistikModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="tutupModal('statistikModal')">&times;</span>
+            <h2 class="text-2xl font-bold mb-4">📊 Statistik Siswa</h2>
+            <div id="statistikContent" class="space-y-4">
+                <p>Memuat data...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data siswa global untuk filter
+        let allSiswa = [];
+
+        // ============= FUNGSI LOAD DATA =============
+        async function loadSiswa() {
+            try {
+                const response = await fetch('/api/siswa');
+                allSiswa = await response.json();
+                
+                updateStats();
+                updateFilterKelas();
+                displaySiswa(allSiswa);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('daftarSiswa').innerHTML = '<tr><td colspan="7" class="p-4 text-center text-red-500">❌ Gagal memuat data</td></tr>';
+            }
+        }
+
+        // Update dropdown filter kelas berdasarkan data yang ada
+        function updateFilterKelas() {
+            const kelasSet = new Set(allSiswa.map(s => s.class));
+            const sortedKelas = Array.from(kelasSet).sort();
+            
+            let options = '<option value="">Semua Kelas</option>';
+            sortedKelas.forEach(kelas => {
+                options += `<option value="${kelas}">${kelas}</option>`;
+            });
+            
+            document.getElementById('filterKelas').innerHTML = options;
+        }
+
+        // Tampilkan siswa dengan filter
+        function displaySiswa(siswaList) {
+            let html = '';
+            if (siswaList.length === 0) {
+                html = '<tr><td colspan="7" class="p-4 text-center text-gray-500">📭 Tidak ada data siswa</td></tr>';
+            } else {
+                siswaList.forEach((s, index) => {
+                    const statusClass = s.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800';
+                    const statusText = s.is_active ? 'Aktif' : 'Nonaktif';
+                    const statusBadge = s.is_active ? '🟢' : '🔴';
+                    
+                    html += `
+                        <tr class="border-t hover:bg-gray-50">
+                            <td class="p-3">${index + 1}</td>
+                            <td class="p-3 font-mono text-sm">${s.student_id}</td>
+                            <td class="p-3 font-medium">${s.name}</td>
+                            <td class="p-3">${s.class}</td>
+                            <td class="p-3">
+                                <span class="font-mono text-sm bg-gray-100 px-2 py-1 rounded password-field" id="pass-${s.student_id}">
+                                    ${s.password}
+                                </span>
+                                <button onclick="togglePassword('${s.student_id}')" class="text-gray-500 hover:text-gray-700 ml-1 password-toggle" title="Sembunyikan/Tampilkan">
+                                    👁️
+                                </button>
+                            </td>
+                            <td class="p-3">
+                                <span class="px-2 py-1 rounded-full text-xs font-bold ${statusClass}">
+                                    ${statusBadge} ${statusText}
+                                </span>
+                            </td>
+                            <td class="p-3">
+                                <div class="flex space-x-1">
+                                    <button onclick="resetPassword('${s.student_id}')" 
+                                            class="bg-yellow-100 text-yellow-700 px-2 py-1 rounded text-sm hover:bg-yellow-200" title="Reset Password">
+                                        🔑
+                                    </button>
+                                    <button onclick="toggleStatus('${s.student_id}', ${s.is_active})" 
+                                            class="${s.is_active ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-green-100 text-green-700 hover:bg-green-200'} px-2 py-1 rounded text-sm" 
+                                            title="${s.is_active ? 'Nonaktifkan' : 'Aktifkan'}">
+                                        ${s.is_active ? '🔴' : '🟢'}
+                                    </button>
+                                    <button onclick="hapusSiswa('${s.student_id}')" 
+                                            class="bg-red-700 text-white px-2 py-1 rounded text-sm hover:bg-red-800" 
+                                            title="Hapus Permanen">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+            document.getElementById('daftarSiswa').innerHTML = html;
+            document.getElementById('jumlahTampil').textContent = `Menampilkan ${siswaList.length} siswa`;
+        }
+
+        // Update statistik
+        function updateStats() {
+            const total = allSiswa.length;
+            const aktif = allSiswa.filter(s => s.is_active).length;
+            const nonaktif = total - aktif;
+            
+            const kelasSet = new Set(allSiswa.map(s => s.class));
+            
+            document.getElementById('totalSiswa').textContent = total;
+            document.getElementById('siswaAktif').textContent = aktif;
+            document.getElementById('siswaNonaktif').textContent = nonaktif;
+            document.getElementById('totalKelas').textContent = kelasSet.size;
+        }
+
+        // Filter siswa
+        function filterSiswa() {
+            const searchText = document.getElementById('searchSiswa').value.toLowerCase();
+            const filterKelas = document.getElementById('filterKelas').value;
+            const filterStatus = document.getElementById('filterStatus').value;
+            
+            const filtered = allSiswa.filter(s => {
+                const matchesSearch = s.name.toLowerCase().includes(searchText) || 
+                                     s.student_id.toLowerCase().includes(searchText);
+                const matchesKelas = filterKelas === '' || s.class === filterKelas;
+                let matchesStatus = true;
+                if (filterStatus === 'active') matchesStatus = s.is_active;
+                if (filterStatus === 'inactive') matchesStatus = !s.is_active;
+                
+                return matchesSearch && matchesKelas && matchesStatus;
+            });
+            
+            displaySiswa(filtered);
+        }
+
+        // Reset filter
+        function resetFilter() {
+            document.getElementById('searchSiswa').value = '';
+            document.getElementById('filterKelas').value = '';
+            document.getElementById('filterStatus').value = 'all';
+            displaySiswa(allSiswa);
+        }
+
+        // Toggle password visibility
+        function togglePassword(studentId) {
+            const passField = document.getElementById(`pass-${studentId}`);
+            if (passField) {
+                if (passField.classList.contains('masked')) {
+                    passField.textContent = passField.dataset.original;
+                    passField.classList.remove('masked');
+                } else {
+                    passField.dataset.original = passField.textContent;
+                    passField.textContent = '••••••••';
+                    passField.classList.add('masked');
+                }
+            }
+        }
+
+        // ============= FUNGSI TAMBAH SISWA =============
+        document.getElementById('formTambahSiswa').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const data = {
+                name: document.getElementById('namaSiswa').value,
+                class: document.getElementById('kelasSiswa').value
+            };
+            
+            try {
+                const response = await fetch('/api/siswa', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert(`✅ Siswa berhasil ditambahkan!\n\nNIS: ${result.student_id}\nPassword: ${result.password}`);
+                    document.getElementById('formTambahSiswa').reset();
+                    loadSiswa();
+                } else {
+                    alert('❌ Gagal: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal menambah siswa');
+            }
+        });
+
+        // ============= FUNGSI HAPUS SISWA =============
+        async function hapusSiswa(siswaId) {
+            if (!confirm('⚠️ Yakin ingin menghapus siswa ini secara permanen?\nData yang dihapus tidak bisa dikembalikan!')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/siswa/${siswaId}`, {
+                    method: 'DELETE'
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert(result.message || '✅ Siswa berhasil dihapus!');
+                    loadSiswa();
+                } else {
+                    alert('❌ Gagal: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal menghapus siswa');
+            }
+        }
+
+        // ============= FUNGSI RESET PASSWORD =============
+        async function resetPassword(siswaId) {
+            if (!confirm('🔄 Yakin ingin mereset password siswa ini?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/reset-password/${siswaId}`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('newPassword').textContent = result.new_password;
+                    document.getElementById('resetModal').style.display = 'block';
+                    loadSiswa();
+                } else {
+                    alert('❌ Gagal: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal mereset password');
+            }
+        }
+
+        function copyPassword() {
+            const password = document.getElementById('newPassword').textContent;
+            navigator.clipboard.writeText(password).then(() => {
+                alert('✅ Password berhasil dicopy!');
+            }).catch(() => {
+                alert('❌ Gagal mencopy password');
+            });
+        }
+
+        // ============= FUNGSI TOGGLE STATUS =============
+        async function toggleStatus(siswaId, currentStatus) {
+            const action = currentStatus ? 'menonaktifkan' : 'mengaktifkan';
+            if (!confirm(`⚠️ Yakin ingin ${action} siswa ini?`)) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/siswa/${siswaId}/toggle`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert(`✅ Siswa berhasil ${result.is_active ? 'diaktifkan' : 'dinonaktifkan'}!`);
+                    loadSiswa();
+                } else {
+                    alert('❌ Gagal: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Gagal mengubah status');
+            }
+        }
+
+        // ============= FUNGSI EXPORT SISWA =============
+        function exportSiswa() {
+            if (allSiswa.length === 0) {
+                alert('Tidak ada data siswa untuk diexport!');
+                return;
+            }
+            
+            let csvContent = "NIS,Nama,Kelas,Password,Status\n";
+            
+            allSiswa.forEach(s => {
+                const status = s.is_active ? "Aktif" : "Nonaktif";
+                csvContent += `"${s.student_id}","${s.name}","${s.class}","${s.password}","${status}"\n`;
+            });
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            
+            const now = new Date();
+            const timestamp = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}`;
+            
+            link.href = url;
+            link.setAttribute('download', `data_siswa_${timestamp}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            alert(`✅ Berhasil mengexport ${allSiswa.length} data siswa!`);
+        }
+
+        function exportFilteredSiswa() {
+            const searchText = document.getElementById('searchSiswa').value.toLowerCase();
+            const filterKelas = document.getElementById('filterKelas').value;
+            const filterStatus = document.getElementById('filterStatus').value;
+            
+            const filtered = allSiswa.filter(s => {
+                const matchesSearch = s.name.toLowerCase().includes(searchText) || 
+                                     s.student_id.toLowerCase().includes(searchText);
+                const matchesKelas = filterKelas === '' || s.class === filterKelas;
+                let matchesStatus = true;
+                if (filterStatus === 'active') matchesStatus = s.is_active;
+                if (filterStatus === 'inactive') matchesStatus = !s.is_active;
+                
+                return matchesSearch && matchesKelas && matchesStatus;
+            });
+            
+            if (filtered.length === 0) {
+                alert('Tidak ada data sesuai filter untuk diexport!');
+                return;
+            }
+            
+            let csvContent = "NIS,Nama,Kelas,Password,Status\n";
+            
+            filtered.forEach(s => {
+                const status = s.is_active ? "Aktif" : "Nonaktif";
+                csvContent += `"${s.student_id}","${s.name}","${s.class}","${s.password}","${status}"\n`;
+            });
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            
+            const now = new Date();
+            const timestamp = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}`;
+            
+            link.href = url;
+            link.setAttribute('download', `data_siswa_filtered_${timestamp}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            alert(`✅ Berhasil mengexport ${filtered.length} data siswa sesuai filter!`);
+        }
+
+        // ============= FUNGSI IMPORT SISWA =============
+        function showImportModal() {
+            document.getElementById('importModal').style.display = 'block';
+            document.getElementById('fileImport').value = '';
+            document.getElementById('importResult').classList.add('hidden');
+            document.getElementById('importProgress').classList.add('hidden');
+        }
+
+        async function importSiswa() {
+            const fileInput = document.getElementById('fileImport');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Pilih file terlebih dahulu!');
+                return;
+            }
+            
+            const validExtensions = ['.xlsx', '.xls', '.csv'];
+            const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+            if (!validExtensions.includes(fileExt)) {
+                alert('Format file tidak didukung! Gunakan file .xlsx, .xls, atau .csv');
+                return;
+            }
+            
+            document.getElementById('importProgress').classList.remove('hidden');
+            document.getElementById('importResult').classList.add('hidden');
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('progressText').textContent = 'Mengupload file...';
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress += 10;
+                if (progress <= 90) {
+                    document.getElementById('progressBar').style.width = progress + '%';
+                    document.getElementById('progressText').textContent = `Memproses... ${progress}%`;
+                }
+            }, 200);
+            
+            try {
+                const response = await fetch('/api/import-siswa', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                clearInterval(progressInterval);
+                const result = await response.json();
+                
+                document.getElementById('progressBar').style.width = '100%';
+                document.getElementById('progressText').textContent = 'Selesai!';
+                
+                let resultHtml = '';
+                if (result.success) {
+                    let hasilTable = '';
+                    if (result.results && result.results.length > 0) {
+                        hasilTable = `
+                            <div class="mt-4 overflow-x-auto">
+                                <h4 class="font-bold text-gray-700 mb-2">📋 Hasil Import:</h4>
+                                <table class="w-full text-sm border">
+                                    <thead class="bg-gray-100">
+                                        <tr>
+                                            <th class="p-2 text-left">Baris</th>
+                                            <th class="p-2 text-left">NIS</th>
+                                            <th class="p-2 text-left">Nama</th>
+                                            <th class="p-2 text-left">Kelas</th>
+                                            <th class="p-2 text-left">Password</th>
+                                            <th class="p-2 text-left">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${result.results.map(r => `
+                                            <tr class="border-t hover:bg-gray-50">
+                                                <td class="p-2">${r.row}</td>
+                                                <td class="p-2 font-mono">${r.nis}</td>
+                                                <td class="p-2">${r.nama}</td>
+                                                <td class="p-2">${r.kelas}</td>
+                                                <td class="p-2 font-mono bg-yellow-50 font-bold">${r.password}</td>
+                                                <td class="p-2 text-green-600">✅</td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        `;
+                    }
+                    
+                    resultHtml = `
+                        <div class="bg-green-50 p-4 rounded-lg">
+                            <h3 class="font-bold text-green-800 mb-2">✅ Import Selesai</h3>
+                            <p>Total data: ${result.total}</p>
+                            <p>Sukses: ${result.sukses}</p>
+                            <p>Gagal: ${result.gagal}</p>
+                            ${hasilTable}
+                        </div>
+                    `;
+                    
+                    if (result.errors && result.errors.length > 0) {
+                        resultHtml += `
+                            <div class="mt-4">
+                                <h4 class="font-bold text-red-600 mb-2">❌ Error:</h4>
+                                <div class="bg-red-50 p-3 rounded-lg max-h-40 overflow-y-auto">
+                                    ${result.errors.map(e => `<p class="text-sm text-red-700">• ${e}</p>`).join('')}
+                                </div>
+                            </div>
+                        `;
+                    }
+                    
+                    loadSiswa();
+                } else {
+                    resultHtml = `
+                        <div class="bg-red-50 p-4 rounded-lg">
+                            <h3 class="font-bold text-red-800 mb-2">❌ Gagal Import</h3>
+                            <p>${result.error || 'Unknown error'}</p>
+                        </div>
+                    `;
+                }
+                
+                document.getElementById('importResult').innerHTML = resultHtml;
+                document.getElementById('importResult').classList.remove('hidden');
+                
+                setTimeout(() => {
+                    document.getElementById('importProgress').classList.add('hidden');
+                }, 3000);
+                
+            } catch (error) {
+                clearInterval(progressInterval);
+                document.getElementById('importResult').innerHTML = `
+                    <div class="bg-red-50 p-4 rounded-lg">
+                        <h3 class="font-bold text-red-800 mb-2">❌ Error</h3>
+                        <p>${error.message}</p>
+                    </div>
+                `;
+                document.getElementById('importResult').classList.remove('hidden');
+                document.getElementById('progressBar').style.width = '0%';
+                document.getElementById('progressText').textContent = 'Gagal';
+            }
+        }
+
+        // ============= FUNGSI STATISTIK =============
+        async function showStatistik() {
+            const modal = document.getElementById('statistikModal');
+            const content = document.getElementById('statistikContent');
+            
+            modal.style.display = 'block';
+            
+            const aktif = allSiswa.filter(s => s.is_active).length;
+            const nonaktif = allSiswa.length - aktif;
+            
+            const perKelas = {};
+            allSiswa.forEach(s => {
+                if (!perKelas[s.class]) {
+                    perKelas[s.class] = { total: 0, aktif: 0 };
+                }
+                perKelas[s.class].total++;
+                if (s.is_active) perKelas[s.class].aktif++;
+            });
+            
+            let kelasHtml = '';
+            for (const [kelas, data] of Object.entries(perKelas).sort()) {
+                kelasHtml += `
+                    <div class="flex justify-between items-center p-2 bg-gray-50 rounded">
+                        <span class="font-medium">${kelas}</span>
+                        <span class="text-sm">
+                            <span class="text-green-600">${data.aktif} aktif</span>
+                            <span class="text-gray-400 mx-1">|</span>
+                            <span class="text-red-600">${data.total - data.aktif} nonaktif</span>
+                        </span>
+                    </div>
+                `;
+            }
+            
+            content.innerHTML = `
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="bg-blue-50 p-3 rounded text-center">
+                        <p class="text-sm text-blue-800">Total Siswa</p>
+                        <p class="text-3xl font-bold text-blue-600">${allSiswa.length}</p>
+                    </div>
+                    <div class="bg-green-50 p-3 rounded text-center">
+                        <p class="text-sm text-green-800">Aktif</p>
+                        <p class="text-3xl font-bold text-green-600">${aktif}</p>
+                    </div>
+                </div>
+                <div class="bg-red-50 p-3 rounded text-center mb-4">
+                    <p class="text-sm text-red-800">Nonaktif</p>
+                    <p class="text-3xl font-bold text-red-600">${nonaktif}</p>
+                </div>
+                <h3 class="font-bold mb-2">📊 Per Kelas:</h3>
+                <div class="space-y-2 max-h-60 overflow-y-auto">
+                    ${kelasHtml}
+                </div>
+            `;
+        }
+
+        // ============= FUNGSI KELOLA KELAS =============
+        async function showKelolaKelasModal() {
+            document.getElementById('kelolaKelasModal').style.display = 'block';
+            await loadDaftarKelas();
+        }
+
+        async function loadDaftarKelas() {
+            try {
+                const response = await fetch('/api/kelas-statistik');
+                const data = await response.json();
+                
+                let html = '';
+                if (data.length === 0) {
+                    html = '<tr><td colspan="4" class="p-4 text-center text-gray-500">Belum ada data kelas</td></tr>';
+                } else {
+                    data.forEach(k => {
+                        html += `
+                            <tr class="border-t">
+                                <td class="p-2 font-medium">${k.kelas}</td>
+                                <td class="p-2">${k.jumlah} siswa</td>
+                                <td class="p-2">${k.aktif} aktif</td>
+                                <td class="p-2">
+                                    <button onclick="hapusKelas('${k.kelas}')" 
+                                            class="bg-red-500 text-white px-2 py-1 rounded text-sm hover:bg-red-600 mr-1"
+                                            ${k.jumlah > 0 ? '' : 'disabled'}>
+                                        🗑️ Hapus
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+                document.getElementById('daftarKelas').innerHTML = html;
+                
+                // Isi dropdown untuk ubah nama kelas
+                let optionsUbah = '<option value="">Pilih Kelas</option>';
+                let optionsPindahDari = '<option value="">Pilih Kelas Asal</option>';
+                let optionsPindahKe = '<option value="">Pilih Kelas Tujuan</option>';
+                
+                data.forEach(k => {
+                    optionsUbah += `<option value="${k.kelas}">${k.kelas} (${k.jumlah} siswa)</option>`;
+                    optionsPindahDari += `<option value="${k.kelas}">${k.kelas} (${k.jumlah} siswa)</option>`;
+                    optionsPindahKe += `<option value="${k.kelas}">${k.kelas}</option>`;
+                });
+                
+                document.getElementById('ubahKelasLama').innerHTML = optionsUbah;
+                document.getElementById('pindahDariKelas').innerHTML = optionsPindahDari;
+                document.getElementById('pindahKeKelas').innerHTML = optionsPindahKe;
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('daftarKelas').innerHTML = '<tr><td colspan="4" class="p-4 text-center text-red-500">Gagal memuat data</td></tr>';
+            }
+        }
+
+        async function hapusKelas(kelas) {
+            if (!confirm(`⚠️ Yakin ingin menghapus SEMUA siswa di kelas ${kelas}?\nData yang dihapus tidak bisa dikembalikan!`)) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/kelas/${encodeURIComponent(kelas)}/hapus`, {
+                    method: 'DELETE'
+                });
+                
+                const result = await response.json();
+                alert(result.message);
+                loadDaftarKelas();
+                loadSiswa();
+                
+            } catch (error) {
+                alert('Gagal menghapus kelas');
+            }
+        }
+
+        async function ubahNamaKelas() {
+            const kelasLama = document.getElementById('ubahKelasLama').value;
+            const kelasBaru = document.getElementById('ubahKelasBaru').value.trim();
+            
+            if (!kelasLama) {
+                alert('Pilih kelas yang akan diubah!');
+                return;
+            }
+            
+            if (!kelasBaru) {
+                alert('Masukkan nama kelas baru!');
+                return;
+            }
+            
+            if (kelasLama === kelasBaru) {
+                alert('Nama kelas baru harus berbeda!');
+                return;
+            }
+            
+            if (!confirm(`Ubah nama kelas "${kelasLama}" menjadi "${kelasBaru}"?`)) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/kelas/${encodeURIComponent(kelasLama)}/ubah`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({nama_kelas_baru: kelasBaru})
+                });
+                
+                const result = await response.json();
+                alert(result.message);
+                loadDaftarKelas();
+                loadSiswa();
+                document.getElementById('ubahKelasBaru').value = '';
+                
+            } catch (error) {
+                alert('Gagal mengubah nama kelas');
+            }
+        }
+
+        async function pindahkanSemuaSiswa() {
+            const dariKelas = document.getElementById('pindahDariKelas').value;
+            const keKelas = document.getElementById('pindahKeKelas').value;
+            
+            if (!dariKelas || !keKelas) {
+                alert('Pilih kelas asal dan tujuan!');
+                return;
+            }
+            
+            if (dariKelas === keKelas) {
+                alert('Kelas asal dan tujuan harus berbeda!');
+                return;
+            }
+            
+            if (!confirm(`Pindahkan semua siswa dari kelas ${dariKelas} ke kelas ${keKelas}?`)) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/kelas/${encodeURIComponent(dariKelas)}/pindah`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({kelas_baru: keKelas})
+                });
+                
+                const result = await response.json();
+                alert(result.message);
+                loadDaftarKelas();
+                loadSiswa();
+                
+            } catch (error) {
+                alert('Gagal memindahkan siswa');
+            }
+        }
+
+        // ============= FUNGSI TUTUP MODAL =============
+        function tutupModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+
+        // Event listeners untuk filter
+        document.getElementById('searchSiswa').addEventListener('input', filterSiswa);
+        document.getElementById('filterKelas').addEventListener('change', filterSiswa);
+        document.getElementById('filterStatus').addEventListener('change', filterSiswa);
+
+        // Load data saat halaman dimuat
+        loadSiswa();
+    </script>
+</body>
+</html>
